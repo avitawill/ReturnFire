@@ -108,3 +108,41 @@ export const HEIGHT = {
 
 /** Whether the jeep is the only vehicle allowed to carry a flag. */
 export const FLAG_CARRIERS: readonly VehicleType[] = ['jeep'];
+
+/** Survival mode: defend the bunker against waves. */
+export const SURVIVAL = {
+  bunkerHp: 2000,
+  guardHp: 260,
+  firstBreak: 25,
+  breakTime: 20,
+  /** Seconds between spawns within a wave. */
+  spawnGap: 1.6,
+  bossEvery: 5,
+  /** Credits per kill, and the bonus for clearing wave n: clearBonus + n * clearPerWave. */
+  reward: { raider: 10, gunship: 16, boss: 150 } as Record<string, number>,
+  clearBonus: 20,
+  clearPerWave: 5,
+  startCredits: 60,
+  costs: {
+    turretUp: [80, 140, 220],
+    repair: 60,
+    bunker: 50,
+    escort: 70,
+    hunter: 45,
+    tank: 55,
+    heli: 55,
+    fpv: 15,
+    nuke: 260,
+  },
+  /** Each turret level: damage x(1 + 0.35 L), fire interval /(1 + 0.2 L). */
+  turretDmgPerLevel: 0.35,
+  turretRatePerLevel: 0.2,
+  bunkerRepair: 600,
+  raider: { hp: 90, hpPerWave: 0.12, speed: 46, turn: 2.4, range: 210, rate: 1.7, dmg: 14, shellSpeed: 250, life: 0.85, radius: 12 },
+  gunship: { hp: 60, hpPerWave: 0.1, speed: 120, turn: 2.6, range: 230, hold: 150, rate: 0.28, dmg: 4, bulletSpeed: 380, life: 0.6 },
+  boss: { hp: 900, hpPerBoss: 400, speed: 26, range: 430, rate: 2.4, dmg: 42, shellSpeed: 300, life: 1.45, stopDist: 380 },
+  escort: { hp: 150, speed: 70, turn: 2.6, range: 220, rate: 1.1, dmg: 30, shellSpeed: 340, life: 0.7, leash: 700, radius: 12 },
+  hunter: { hp: 45, speed: 160, turn: 3.5, range: 210, hold: 120, rate: 0.22, dmg: 5, bulletSpeed: 400, life: 0.55, leash: 900 },
+  /** Armageddon: kills every attacker; the boss loses this share of its full armour instead. */
+  nukeBossShare: 0.45,
+} as const;

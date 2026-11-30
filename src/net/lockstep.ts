@@ -29,6 +29,7 @@ export function fromWire(w: WireIntent): Intent {
     fire: w[2] === 1,
     secondary: w[3] === 1,
     select: w[4] >= 0 ? (VEHICLE_TYPES[w[4]] as VehicleType) : null,
+    buy: null,
   };
 }
 

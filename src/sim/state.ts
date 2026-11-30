@@ -4,9 +4,11 @@ import { randomMap } from './randommap';
 import { makeRng, rand } from './rng';
 import { DEFENCE, STOCK, TILE } from './tuning';
 import { generateWorld } from './world';
+import { setupSurvival } from './survival';
 
 export interface GameOptions {
   seed: number;
+  mode?: 'ctf' | 'survival';
   /** Map name, 'random' (generated from the seed), or a definition. */
   map?: string | MapDef;
 }
@@ -34,6 +36,8 @@ export function createGame(opts: GameOptions): GameState {
     sides: [null!, null!] as unknown as [SideState, SideState],
     winner: -1,
     endReason: null,
+    mode: 'ctf',
+    survival: null,
   };
 
   for (const side of [0, 1] as Side[]) {
@@ -67,6 +71,7 @@ export function createGame(opts: GameOptions): GameState {
     }
   }
   s.rng = (r.rng ^ 0x1234567) | 0;
+  if (opts.mode === 'survival') setupSurvival(s);
   return s;
 }
 

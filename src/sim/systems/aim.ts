@@ -38,7 +38,7 @@ function fpvAim(s: GameState, v: Vehicle): AimPoint {
     const y = v.y + sa * d;
     const st = structAt(s, x, y);
     if (st && st.alive && st.side === foe) return { x, y, locked: true, fromX: v.x, fromY: v.y };
-    for (const u of s.units) if (u.side === foe && u.hp > 0 && dist(u.x, u.y, x, y) < 18) return { x, y, locked: true, fromX: v.x, fromY: v.y };
+    for (const u of s.units) if (u.side === foe && u.hp > 0 && dist(u.x, u.y, x, y) < (u.kind === 'boss' ? 46 : 18)) return { x, y, locked: true, fromX: v.x, fromY: v.y };
     if (ev && ev.sink === 0 && dist(ev.x, ev.y, x, y) < VEHICLES[ev.type].radius + 10) return { x, y, locked: true, fromX: v.x, fromY: v.y };
   }
   return { x: v.x + ca * left, y: v.y + sa * left, locked: false, fromX: v.x, fromY: v.y };
@@ -57,7 +57,7 @@ function gunAim(s: GameState, v: Vehicle): AimPoint {
     const x = x0 + ca * d;
     const y = y0 + sa * d;
     for (const u of s.units)
-      if (u.side === foe && u.hp > 0 && dist(u.x, u.y, x, y) < PROJECTILE.hitRadius) return { x, y, locked: true, fromX: v.x, fromY: v.y };
+      if (u.side === foe && u.hp > 0 && dist(u.x, u.y, x, y) < PROJECTILE.hitRadius * (u.kind === 'boss' ? 3 : 1)) return { x, y, locked: true, fromX: v.x, fromY: v.y };
     if (ev && ev.sink === 0 && dist(ev.x, ev.y, x, y) < VEHICLES[ev.type].radius + 4)
       return { x, y, locked: true, fromX: v.x, fromY: v.y };
     const st = structAt(s, x, y);

@@ -1,4 +1,4 @@
-import type { EndReason, GameState, Side, StructKind, UnitKind } from './entities';
+import type { EndReason, GameState, ShopItem, Side, StructKind, UnitKind } from './entities';
 import type { VehicleType } from './tuning';
 
 /** Discrete things that happened during a step. Render and audio subscribe to these. */
@@ -22,7 +22,14 @@ export type SimEvent =
   | { type: 'flagTaken'; side: Side; by: Side }
   | { type: 'flagDropped'; side: Side; x: number; y: number; atSea: boolean }
   | { type: 'droneLaunched'; side: Side; id: number }
-  | { type: 'gameOver'; winner: Side; reason: EndReason };
+  | { type: 'gameOver'; winner: Side; reason: EndReason }
+  // Survival mode.
+  | { type: 'unitSpawned'; id: number; kind: UnitKind; side: Side; x: number; y: number }
+  | { type: 'waveStart'; wave: number; boss: boolean }
+  | { type: 'waveCleared'; wave: number; bonus: number }
+  | { type: 'purchase'; item: ShopItem }
+  | { type: 'armageddon' }
+  | { type: 'structureRestored'; id: number; kind: StructKind; side: Side; x: number; y: number };
 
 export type SimEventType = SimEvent['type'];
 

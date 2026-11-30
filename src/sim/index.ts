@@ -8,6 +8,7 @@ import { moveVehicle } from './systems/movement';
 import { updateRaids } from './systems/raids';
 import { trySpawn, vehicleRules } from './systems/rules';
 import { updateUnits } from './systems/units';
+import { survivalStep } from './survival';
 import { DT } from './tuning';
 
 export * from './entities';
@@ -43,7 +44,8 @@ export function step(state: GameState, intents: readonly [Intent, Intent], dt: n
   }
   updateStructures(c);
   updateUnits(c);
-  updateRaids(c);
+  if (state.mode === 'survival') survivalStep(c, intents[0]);
+  else updateRaids(c);
   updateProjectiles(c);
   updateMines(c);
   return c.ev;

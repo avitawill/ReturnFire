@@ -7,6 +7,8 @@ import { rand } from '../rng';
 import { DEFENCE, HEIGHT } from '../tuning';
 import { isFlying, shoot, targetHeight } from './combat';
 import { canStand } from './movement';
+import { survivalUnit } from '../survival';
+import { isAttacker } from '../entities';
 
 const G = HEIGHT.ground;
 const FH = HEIGHT.fly;
@@ -15,6 +17,7 @@ export function updateUnits(c: Ctx) {
   const s = c.s;
   for (const u of s.units) {
     if (u.hp <= 0) continue;
+    if (survivalUnit(c, u)) continue;
     if (u.kind === 'ptank') patrolTank(c, u);
     else drone(c, u);
   }
@@ -29,10 +32,23 @@ function patrolTank(c: Ctx, e: Unit) {
   const s = c.s;
   const dt = c.dt;
   const P = DEFENCE.patrolTank;
-  const v = s.sides[otherSide(e.side)].vehicle;
+  let v: { x: number; y: number; sink: number } | null = s.sides[otherSide(e.side)].vehicle;
+  if (v && isFlying(s.sides[otherSide(e.side)].vehicle!)) v = null;
+  // In survival, patrol tanks also take on ground attackers near their patch.
+  if (s.mode === 'survival') {
+    let bd = v ? dist(v.x, v.y, e.x, e.y) : Infinity;
+    for (const u of s.units)
+      if (isAttacker(u.kind) && u.kind !== 'gunship' && u.hp > 0 && u.side !== e.side) {
+        const d = dist(u.x, u.y, e.x, e.y);
+        if (d < bd) {
+          bd = d;
+          v = { x: u.x, y: u.y, sink: 0 };
+        }
+      }
+  }
   const d = v ? dist(v.x, v.y, e.x, e.y) : Infinity;
   const far = dist(e.x, e.y, e.hx, e.hy) > P.leash;
-  const see = !!v && v.sink === 0 && !isFlying(v) && d < P.sight && !far;
+  const see = !!v && v.sink === 0 && d < P.sight && !far;
   let gx: number;
   let gy: number;
   if (see && v) {

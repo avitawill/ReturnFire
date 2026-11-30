@@ -47,7 +47,22 @@ export interface Vehicle {
   dive: number;
 }
 
-export type UnitKind = 'ptank' | 'drone';
+export type UnitKind =
+  | 'ptank'
+  | 'drone'
+  // Survival attackers.
+  | 'raider'
+  | 'gunship'
+  | 'boss'
+  // Survival allies bought in the shop.
+  | 'escort'
+  | 'hunter';
+
+/** Units that attack the player's base in survival mode. */
+export const ATTACKERS: readonly UnitKind[] = ['raider', 'gunship', 'boss'];
+export const isAttacker = (k: UnitKind) => k === 'raider' || k === 'gunship' || k === 'boss';
+/** Units that fly (only anti-air-capable weapons hit them). */
+export const unitFlies = (k: UnitKind) => k === 'drone' || k === 'gunship' || k === 'hunter';
 
 /** Autonomous defenders: patrol tanks and alarm drones. */
 export interface Unit {
@@ -170,7 +185,7 @@ export interface World {
   block: Int16Array;
 }
 
-export type EndReason = 'flagCaptured' | 'noJeeps';
+export type EndReason = 'flagCaptured' | 'noJeeps' | 'bunkerDestroyed';
 
 export interface GameState {
   seed: number;
@@ -188,6 +203,9 @@ export interface GameState {
   sides: [SideState, SideState];
   winner: Side | -1;
   endReason: EndReason | null;
+  /** 'ctf' (capture the flag) or 'survival' (defend the bunker against waves). */
+  mode: 'ctf' | 'survival';
+  survival: SurvivalState | null;
 }
 
 export interface MoveIntent {
@@ -204,6 +222,43 @@ export interface Intent {
   secondary: boolean;
   /** Vehicle to launch when the side has none in the field. */
   select: VehicleType | null;
+  /** Survival shop purchase or action this tick, if any. */
+  buy?: ShopItem | null;
 }
 
 export const idleIntent = (): Intent => ({ move: { x: 0, y: 0 }, fire: false, secondary: false, select: null });
+
+export type ShopItem =
+  | 'turretUp'
+  | 'repair'
+  | 'bunker'
+  | 'escort'
+  | 'hunter'
+  | 'tank'
+  | 'heli'
+  | 'fpv'
+  | 'nuke'
+  | 'useNuke'
+  | 'skip';
+
+export interface SurvivalState {
+  wave: number;
+  phase: 'break' | 'fight';
+  /** Seconds left in the break, or until the next spawn during a fight. */
+  timer: number;
+  /** Attackers still to spawn this wave, in order. */
+  queue: UnitKind[];
+  credits: number;
+  /** Total score (credits ever earned). */
+  score: number;
+  kills: number;
+  /** Defence upgrade level (0..3). */
+  turretLevel: number;
+  /** Armageddon charges held (max 1). */
+  nukes: number;
+  /** Where attackers come from (the east base pad) and where ships enter. */
+  spawnX: number;
+  spawnY: number;
+  seaX: number;
+  seaY: number;
+}

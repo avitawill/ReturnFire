@@ -1,12 +1,13 @@
 // Targeting, damage, defensive structures and projectiles.
 
-import { Tile, otherSide, type GameState, type Projectile, type Side, type Structure, type Unit, type Vehicle } from '../entities';
+import { Tile, isAttacker, otherSide, unitFlies, type GameState, type Projectile, type Side, type Structure, type Unit, type Vehicle } from '../entities';
 import type { Ctx } from '../events';
 import { adiff, clamp, dist, turnToward } from '../math';
 import { rand } from '../rng';
 import { DEFENCE, FPV, HEIGHT, PLAYER, PROJECTILE, TILE, VEHICLES } from '../tuning';
 import { structAt, tileAt } from '../world';
 import { loseVehicle } from './rules';
+import { rewardKill, turretBoost } from '../survival';
 
 const G = HEIGHT.ground;
 const FH = HEIGHT.fly;
@@ -51,7 +52,7 @@ export function nearestTarget(s: GameState, side: Side, x: number, y: number, ra
     }
   }
   for (const u of s.units) {
-    if (u.side !== foe || u.hp <= 0 || (u.kind === 'drone' && !air)) continue;
+    if (u.side !== foe || u.hp <= 0 || (unitFlies(u.kind) && !air)) continue;
     const d = dist(u.x, u.y, x, y);
     if (d < bd) {
       bd = d;
@@ -71,7 +72,7 @@ export function nearestTarget(s: GameState, side: Side, x: number, y: number, ra
 
 export function targetHeight(t: Target): number {
   if (t.k === 'vehicle') return vehicleHeight(t.e);
-  if (t.k === 'unit') return t.e.kind === 'drone' ? G + FH : G + 12;
+  if (t.k === 'unit') return unitFlies(t.e.kind) ? G + FH : G + 12;
   return G + 12;
 }
 
@@ -121,7 +122,10 @@ export function damageStruct(c: Ctx, st: Structure, d: number) {
 export function damageUnit(c: Ctx, u: Unit, d: number) {
   if (u.hp <= 0) return;
   u.hp -= d;
-  if (u.hp <= 0) explode(c, u.x, u.y, 1.1, u.kind === 'drone' ? G + FH : G + 6);
+  if (u.hp <= 0) {
+    explode(c, u.x, u.y, u.kind === 'boss' ? 2.4 : 1.1, unitFlies(u.kind) ? G + FH : G + 6);
+    rewardKill(c, u);
+  }
 }
 
 export function damageVehicle(c: Ctx, v: Vehicle, d: number) {
@@ -232,7 +236,7 @@ export function updateStructures(c: Ctx) {
         bd = hv.d;
       }
       for (const u of s.units)
-        if (u.side !== st.side && u.kind === 'drone' && u.hp > 0) {
+        if (u.side !== st.side && (u.kind === 'drone' || isAttacker(u.kind)) && u.hp > 0) {
           const d = dist(u.x, u.y, st.x, st.y);
           if (d < bd) {
             bd = d;
@@ -245,26 +249,32 @@ export function updateStructures(c: Ctx) {
       st.a += clamp(df, -T.turn * dt, T.turn * dt);
       st.cool -= dt;
       if (st.cool <= 0 && Math.abs(df) < T.aimTol) {
-        st.cool = T.rate;
+        st.cool = T.rate * turretBoost(s).rate;
         shoot(c, {
           side: st.side, kind: 'bullet', x: st.x + Math.cos(st.a) * T.muzzle, y: st.y + Math.sin(st.a) * T.muzzle,
           h0: G + 16, h1: targetHeight(tg), vx: Math.cos(st.a) * T.speed, vy: Math.sin(st.a) * T.speed, a: st.a,
-          sp: T.speed, turn: 0, target: -1, life: T.life, dmg: T.dmg, air: true, big: 0, byVehicle: false,
+          sp: T.speed, turn: 0, target: -1, life: T.life, dmg: T.dmg * turretBoost(s).dmg, air: true, big: 0, byVehicle: false,
         });
         c.ev.push({ type: 'shot', side: st.side, weapon: 'gun', x: st.x, y: st.y, h: G + 16, a: st.a, byVehicle: false });
       }
     } else if (st.kind === 'aa') {
       const A = DEFENCE.aa;
-      const hv = hostileVehicleInRange(s, st.side, st.x, st.y, A.range, 'air');
+      let hv: { v: { id: number; x: number; y: number } } | null = hostileVehicleInRange(s, st.side, st.x, st.y, A.range, 'air');
+      if (!hv)
+        for (const u of s.units)
+          if (u.side !== st.side && u.kind === 'gunship' && u.hp > 0 && dist(u.x, u.y, st.x, st.y) < A.range) {
+            hv = { v: u };
+            break;
+          }
       if (!hv) continue;
       const ta = Math.atan2(hv.v.y - st.y, hv.v.x - st.x);
       st.a = turnToward(st.a, ta, A.turn * dt);
       st.cool -= dt;
       if (st.cool <= 0) {
-        st.cool = A.rate;
+        st.cool = A.rate * turretBoost(s).rate;
         shoot(c, {
           side: st.side, kind: 'rocket', x: st.x, y: st.y, h0: G + 18, h1: G + FH, vx: 0, vy: 0, a: st.a,
-          sp: A.speed, turn: A.rocketTurn, target: hv.v.id, life: A.life, dmg: A.dmg, air: true, big: 0.6, byVehicle: false,
+          sp: A.speed, turn: A.rocketTurn, target: hv.v.id, life: A.life, dmg: A.dmg * turretBoost(s).dmg, air: true, big: 0.6, byVehicle: false,
         });
         c.ev.push({ type: 'shot', side: st.side, weapon: 'aaRocket', x: st.x, y: st.y, h: G + 18, a: st.a, byVehicle: false });
       }
@@ -297,11 +307,11 @@ function updateGuard(c: Ctx, st: Structure) {
   st.a += clamp(df, -T.turn * dt, T.turn * dt);
   st.cool -= dt;
   if (st.cool <= 0 && Math.abs(df) < T.aimTol) {
-    st.cool = T.rate;
+    st.cool = T.rate * turretBoost(s).rate;
     shoot(c, {
       side: st.side, kind: 'bullet', x: st.x + Math.cos(st.a) * T.muzzle, y: st.y + Math.sin(st.a) * T.muzzle,
       h0: G + 16, h1: targetHeight(tg), vx: Math.cos(st.a) * T.speed, vy: Math.sin(st.a) * T.speed, a: st.a,
-      sp: T.speed, turn: 0, target: -1, life: T.life, dmg: T.dmg, air: true, big: 0, byVehicle: false,
+      sp: T.speed, turn: 0, target: -1, life: T.life, dmg: T.dmg * turretBoost(s).dmg, air: true, big: 0, byVehicle: false,
     });
     c.ev.push({ type: 'shot', side: st.side, weapon: 'gun', x: st.x, y: st.y, h: G + 16, a: st.a, byVehicle: false });
   }
@@ -329,8 +339,8 @@ export function updateProjectiles(c: Ctx) {
     let hit = false;
     const foe = otherSide(b.side);
     for (const u of s.units) {
-      if (u.side !== foe || u.hp <= 0 || (u.kind === 'drone' && !b.air)) continue;
-      if (dist(u.x, u.y, b.x, b.y) < PROJECTILE.hitRadius) {
+      if (u.side !== foe || u.hp <= 0 || (unitFlies(u.kind) && !b.air)) continue;
+      if (dist(u.x, u.y, b.x, b.y) < PROJECTILE.hitRadius * (u.kind === 'boss' ? 3 : 1)) {
         damageUnit(c, u, b.dmg);
         hit = true;
         break;
@@ -400,7 +410,7 @@ export function detonate(c: Ctx, v: Vehicle) {
     const ny = Math.max(y0, Math.min(v.y, y0 + st.h * TILE));
     if (dist(nx, ny, v.x, v.y) < R * 0.6) damageStruct(c, st, FPV.dmg);
   }
-  for (const u of s.units) if (u.side === foe && u.hp > 0 && dist(u.x, u.y, v.x, v.y) < R) damageUnit(c, u, FPV.dmg);
+  for (const u of s.units) if (u.side === foe && u.hp > 0 && dist(u.x, u.y, v.x, v.y) < R + (u.kind === 'boss' ? 30 : 0)) damageUnit(c, u, FPV.dmg);
   const ev = s.sides[foe].vehicle;
   if (ev && ev.sink === 0 && dist(ev.x, ev.y, v.x, v.y) < R + VEHICLES[ev.type].radius) damageVehicle(c, ev, FPV.dmg);
   explode(c, v.x, v.y, 1.5, vehicleHeight(v));
@@ -412,7 +422,7 @@ export function diveContact(s: GameState, v: Vehicle): boolean {
   const foe = otherSide(v.side);
   const st = structAt(s, v.x, v.y);
   if (st && st.alive && st.side === foe) return true;
-  for (const u of s.units) if (u.side === foe && u.hp > 0 && dist(u.x, u.y, v.x, v.y) < 18) return true;
+  for (const u of s.units) if (u.side === foe && u.hp > 0 && dist(u.x, u.y, v.x, v.y) < (u.kind === 'boss' ? 46 : 18)) return true;
   const ev = s.sides[foe].vehicle;
   return !!ev && ev.sink === 0 && dist(ev.x, ev.y, v.x, v.y) < VEHICLES[ev.type].radius + 10;
 }
