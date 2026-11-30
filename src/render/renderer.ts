@@ -93,6 +93,7 @@ export class GameRenderer {
     this.state = state;
     this.world = new WorldView(state, this.quality !== 'low');
     this.actors = new ActorView(state, this.world.terrain);
+    this.actors.setBarSides(this.enemiesOf(this.reticleSides));
     this.effects = new Effects(state, this.world.terrain, {
       flashes: this.preset.flashes,
       density: this.preset.density,
@@ -110,10 +111,16 @@ export class GameRenderer {
     }
   }
 
+  /** Opponents of the local players: their vehicles get a health bar. */
+  private enemiesOf(local: Side[]): Side[] {
+    return ([0, 1] as Side[]).filter((s) => local.includes(s === 0 ? 1 : 0));
+  }
+
   /** Sides played on this machine: they get an aiming reticle. */
   setLocalSides(sides: Side[]) {
     this.reticleSides = sides;
     this.reticles?.setSides(sides);
+    this.actors?.setBarSides(this.enemiesOf(sides));
   }
 
   onEvents(events: readonly SimEvent[]) {

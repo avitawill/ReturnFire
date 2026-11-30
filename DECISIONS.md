@@ -296,3 +296,10 @@ The marker turns red and pulses when something hostile is on the line. The predi
 (`systems/aim.ts`) and uses the same contact rules as the real dive and bullets; a test checks a real
 dive detonates within 12 px of the predicted point. Only locally played sides get a marker (online, you
 do not see your opponent's). It ignores the helicopter's small random spread.
+
+## Enemy health bar
+
+A bar floats over the opponent's vehicle (the AI's in single player, the other player's online and in
+split screen), green above 60 % armour, yellow above 30 %, red below. It is a billboarded sprite drawn
+over everything so it stays readable; your own armour stays in the HUD. Patrol tanks and towers do not
+get bars (towers already darken as they take damage).

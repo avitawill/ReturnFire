@@ -38,6 +38,10 @@ export class ActorView {
   private mines: THREE.InstancedMesh;
   private flags: { root: THREE.Group; pennant: THREE.Object3D; ring: THREE.Mesh }[];
   private wakes: THREE.Mesh[];
+  /** Health bars over enemy vehicles: [background, fill] per side. */
+  private bars: { bg: THREE.Sprite; fill: THREE.Sprite; mat: THREE.SpriteMaterial }[] = [];
+  /** Sides whose vehicle shows a health bar (the local players' opponents). */
+  private barSides: Side[] = [];
 
   constructor(state: GameState, terrain: Terrain) {
     this.state = state;
@@ -103,12 +107,48 @@ export class ActorView {
     return Math.max(1, this.terrain.heightAt(v.x, v.y));
   }
 
+  setBarSides(sides: Side[]) {
+    this.barSides = sides;
+  }
+
+  /** A billboarded bar, anchored on its left edge so its width can shrink. */
+  private makeBar() {
+    const common = { depthTest: false, depthWrite: false, fog: false, transparent: true } as const;
+    const bg = new THREE.Sprite(new THREE.SpriteMaterial({ ...common, color: '#0b1214', opacity: 0.75 }));
+    const mat = new THREE.SpriteMaterial({ ...common, color: '#6fd36b' });
+    const fill = new THREE.Sprite(mat);
+    bg.renderOrder = 11;
+    fill.renderOrder = 12;
+    fill.center.set(0, 0.5);
+    bg.visible = fill.visible = false;
+    this.group.add(bg, fill);
+    return { bg, fill, mat };
+  }
+
+  private updateBar(side: Side, v: Vehicle | null, y: number) {
+    const bar = (this.bars[side] ??= this.makeBar());
+    const show = !!v && this.barSides.includes(side) && v.sink === 0;
+    bar.bg.visible = bar.fill.visible = show;
+    if (!show || !v) return;
+    const W = 36;
+    const H = 5;
+    const k = Math.max(0, Math.min(1, v.hp / VEHICLES[v.type].hp));
+    const top = y + 30;
+    bar.bg.position.set(v.x, top, v.y);
+    bar.bg.scale.set(W + 3, H + 3, 1);
+    // The fill's left edge sits on the bar's left edge in screen space (the camera looks north).
+    bar.fill.position.set(v.x - W / 2, top, v.y);
+    bar.fill.scale.set(Math.max(0.01, W * k), H, 1);
+    bar.mat.color.set(k > 0.6 ? '#6fd36b' : k > 0.3 ? '#f0c24a' : '#ff4a2e');
+  }
+
   update(dt: number, time: number) {
     const s = this.state;
     for (const side of [0, 1] as Side[]) {
       const v = s.sides[side].vehicle;
       for (const t of VEHICLE_TYPES) this.commander[side][t].root.visible = !!v && v.type === t;
       this.wakes[side].visible = false;
+      this.updateBar(side, v, v ? this.vehicleY(v) : 0);
       if (!v) continue;
       const m = this.commander[side][v.type];
       const y = this.vehicleY(v);
