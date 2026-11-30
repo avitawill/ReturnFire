@@ -57,6 +57,8 @@ export class WorldView {
   /** Tree tiles per chunk, and the merged mesh drawing them. */
   private treeChunks = new Map<number, { tiles: Set<number>; mesh: THREE.Mesh | null }>();
   private slots = new Map<number, StructSlot>();
+  /** Destroyed structures: their slot and rubble, so they can be rebuilt. */
+  private dead = new Map<number, { slot: StructSlot; rubble: THREE.Mesh }>();
   private collapsing: Collapse[] = [];
   private state: GameState;
   /** Fallen-flag markers on destroyed towers etc. are owned by ActorView; this is static. */
@@ -217,14 +219,15 @@ export class WorldView {
       }
       list.forEach((st, index) => {
         base.setColorAt(index, _c.set(kind === 'wall' ? (index % 2 ? '#e6e6e6' : '#ffffff') : '#ffffff'));
+        const slot = { base, head, index, headY: geo.headY ?? 10 };
         if (!st.alive) {
-          // Rebuilt mid-match (e.g. after a quality change): already destroyed.
+          // Already destroyed (scene rebuilt mid-match), or never built (survival's empty east base).
           base.setMatrixAt(index, ZERO);
           head?.setMatrixAt(index, ZERO);
-          this.addRubble(st);
+          if (!(this.state.mode === 'survival' && st.side === 1)) this.dead.set(st.id, { slot, rubble: this.addRubble(st) });
           return;
         }
-        this.slots.set(st.id, { base, head, index, headY: geo.headY ?? 10 });
+        this.slots.set(st.id, slot);
       });
       if (base.instanceColor) base.instanceColor.needsUpdate = true;
     }
@@ -290,6 +293,8 @@ export class WorldView {
       const f = 1 - 0.55 * (1 - Math.max(0, e.hp) / e.max);
       slot.base.setColorAt(slot.index, _c.setRGB(f, f, f));
       slot.base.instanceColor!.needsUpdate = true;
+    } else if (e.type === 'structureRestored') {
+      this.restore(e.id);
     } else if (e.type === 'structureDestroyed') {
       const st = this.state.structs[e.id - 1];
       const slot = this.slots.get(e.id);
@@ -308,13 +313,31 @@ export class WorldView {
         slot.head.instanceMatrix.needsUpdate = true;
       }
       this.slots.delete(e.id);
-      this.addRubble(st);
+      this.dead.set(e.id, { slot, rubble: this.addRubble(st) });
       const W = this.state.world.W;
       for (let y = st.ty; y < st.ty + st.h; y++) for (let x = st.tx; x < st.tx + st.w; x++) this.terrain.repaint(y * W + x);
     }
   }
 
-  private addRubble(st: Structure) {
+  /** Survival: a destroyed structure is rebuilt. */
+  private restore(id: number) {
+    const st = this.state.structs[id - 1];
+    const d = this.dead.get(id);
+    if (!st || !d) return;
+    this.dead.delete(id);
+    this.group.remove(d.rubble);
+    d.rubble.geometry.dispose();
+    const { slot } = d;
+    slot.base.setMatrixAt(slot.index, new THREE.Matrix4().makeTranslation(st.x, G, st.y));
+    slot.base.setColorAt(slot.index, _c.set('#ffffff'));
+    slot.base.instanceMatrix.needsUpdate = true;
+    if (slot.base.instanceColor) slot.base.instanceColor.needsUpdate = true;
+    this.slots.set(id, slot);
+    const W = this.state.world.W;
+    for (let y = st.ty; y < st.ty + st.h; y++) for (let x = st.tx; x < st.tx + st.w; x++) this.terrain.repaint(y * W + x);
+  }
+
+  private addRubble(st: Structure): THREE.Mesh {
     const b = new ModelBuilder();
     const n = st.w * st.h * 6;
     let seed = st.id * 9301;
@@ -331,6 +354,7 @@ export class WorldView {
     const m = mesh(b.build());
     m.position.set(st.x, 0, st.y);
     this.group.add(m);
+    return m;
   }
 }
 

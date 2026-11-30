@@ -3,10 +3,12 @@
 // changes (wrecks) come from events.
 
 import * as THREE from 'three';
-import { Tile, type GameState, type Side, type Vehicle } from '../sim/entities';
+import { Tile, type GameState, type Side, type Vehicle , isAttacker, unitFlies, type UnitKind } from '../sim/entities';
 import type { SimEvent } from '../sim/events';
 import { FPV, HEIGHT, TILE, VEHICLES, VEHICLE_TYPES, type VehicleType } from '../sim/tuning';
-import { flagModel, vehicleModel, type VehicleModel } from './models';
+import { flagModel, vehicleModel, type VehicleModel, type VehicleModelKind } from './models';
+
+const UNIT_MODEL: Record<UnitKind, VehicleModelKind> = { ptank: 'ptank', drone: 'drone', raider: 'ptank', gunship: 'heli', boss: 'boss', escort: 'tank', hunter: 'drone' };
 import type { Terrain } from './terrain';
 
 const G = HEIGHT.ground;
@@ -107,6 +109,35 @@ export class ActorView {
     return Math.max(1, this.terrain.heightAt(v.x, v.y));
   }
 
+  private unitBars = new Map<number, { bg: THREE.Sprite; fill: THREE.Sprite; mat: THREE.SpriteMaterial }>();
+
+  /** Health bar over a unit (null hides and frees it). `big` widens it for the boss. */
+  private unitBar(id: number, u: { x: number; y: number; hp: number; max: number; side: Side } | null, y: number, big: number) {
+    let bar = this.unitBars.get(id);
+    if (!u) {
+      if (bar) {
+        this.group.remove(bar.bg, bar.fill);
+        this.unitBars.delete(id);
+      }
+      return;
+    }
+    if (!bar) {
+      bar = this.makeBar();
+      this.unitBars.set(id, bar);
+    }
+    const W = 30 * big;
+    const H = 4 * Math.min(big, 1.5);
+    const k = Math.max(0, Math.min(1, u.hp / u.max));
+    const top = y + 26 * Math.min(big, 1.6) + (big > 1 ? 14 : 0);
+    bar.bg.visible = bar.fill.visible = true;
+    bar.bg.position.set(u.x, top, u.y);
+    bar.bg.scale.set(W + 3, H + 3, 1);
+    bar.fill.position.set(u.x - W / 2, top, u.y);
+    bar.fill.scale.set(Math.max(0.01, W * k), H, 1);
+    // Enemies red-to-yellow, helpers in our blue.
+    bar.mat.color.set(u.side === 0 ? '#6f9bd4' : k > 0.5 ? '#ff7a3d' : '#ff3b1f');
+  }
+
   setBarSides(sides: Side[]) {
     this.barSides = sides;
   }
@@ -184,15 +215,20 @@ export class ActorView {
       seen.add(u.id);
       let m = this.units.get(u.id);
       if (!m) {
-        m = vehicleModel(u.kind === 'drone' ? 'drone' : 'ptank', u.side);
+        m = vehicleModel(UNIT_MODEL[u.kind], u.side);
+        if (u.kind === 'boss') m.root.scale.setScalar(1.15);
         this.group.add(m.root);
         this.units.set(u.id, m);
       }
-      const drone = u.kind === 'drone';
+      const drone = unitFlies(u.kind);
       const onWater = this.tile(u.x, u.y) === Tile.Water;
-      m.root.position.set(u.x, drone ? G + FH : onWater ? -3 : Math.max(1, this.terrain.heightAt(u.x, u.y)), u.y);
+      m.root.position.set(u.x, drone ? G + FH : u.kind === 'boss' ? -1.5 : onWater ? -3 : Math.max(1, this.terrain.heightAt(u.x, u.y)), u.y);
+      if (u.kind === 'boss') m.root.rotation.z = Math.sin(time * 0.9 + u.id) * 0.02;
       m.root.rotation.y = -u.a;
-      if (!drone) this.slope(u.x, u.y, u.a, m.root);
+      if (!drone && u.kind !== 'boss') this.slope(u.x, u.y, u.a, m.root);
+      // Health bars over the boss always, and over other attackers and helpers once hurt.
+      const showBar = isAttacker(u.kind) || u.kind === 'escort' || u.kind === 'hunter' ? u.kind === 'boss' || u.hp < u.max : false;
+      this.unitBar(u.id, showBar ? u : null, m.root.position.y, u.kind === 'boss' ? 2.2 : 1);
       if (m.turret) m.turret.rotation.y = -(u.ta - u.a);
       if (m.rotor) m.rotor.rotation.y += dt * 28;
     }
@@ -200,6 +236,7 @@ export class ActorView {
       if (!seen.has(id)) {
         this.group.remove(m.root);
         this.units.delete(id);
+        this.unitBar(id, null, 0, 1);
       }
 
     // Projectiles.
@@ -274,7 +311,7 @@ export class ActorView {
   }
 
   onEvent(e: SimEvent) {
-    if (e.type === 'unitDestroyed' && e.kind === 'ptank') this.addWreck('ptank', e.x, e.y, e.a, e.ta);
+    if (e.type === 'unitDestroyed' && (e.kind === 'ptank' || e.kind === 'raider' || e.kind === 'escort')) this.addWreck('ptank', e.x, e.y, e.a, e.ta);
     else if (e.type === 'vehicleLost' && e.cause === 'destroyed' && !VEHICLES[e.vehicle].fly) this.addWreck(e.vehicle, e.x, e.y, e.a, e.ta);
   }
 

@@ -55,7 +55,10 @@ test('two players complete a split-screen match with keyboard and gamepad', asyn
   await page.locator('.layer[data-side="0"] [data-vehicle=tank]').focus();
   await page.keyboard.press('Enter');
   // Player 2 (gamepad) moves to the jeep card and confirms with A.
-  for (let i = 0; i < 3; i++) await tap(page, 15); // D-pad right = previous in RTL order... wrap to the jeep
+  // D-pad right steps through the cards (RTL order) until the jeep has focus.
+  const focused = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.vehicle);
+  for (let i = 0; i < 10 && (await focused()) !== 'jeep'; i++) await tap(page, 15);
+  expect(await focused()).toBe('jeep');
   await tap(page, 0);
   await expect.poll(async () => (await state(page)).v0?.type).toBe('tank');
   await expect.poll(async () => (await state(page)).v1?.type).toBeTruthy();

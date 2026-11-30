@@ -60,7 +60,8 @@ const VERT = /* glsl */ `
   void main() {
     vTint = tint;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = size * scale / -mv.z;
+    // Capped so a puff right in front of the camera cannot blanket the screen.
+    gl_PointSize = min(size * scale / max(-mv.z, 1.0), scale * 0.25);
     gl_Position = projectionMatrix * mv;
   }
 `;

@@ -12,6 +12,7 @@ export interface MainMenuState {
 
 export interface ScreenCallbacks {
   start(players: 1 | 2): void;
+  survival(): void;
   setMap(map: string): void;
   reroll(): void;
   setDifficulty(d: string): void;
@@ -106,7 +107,11 @@ export class Screens {
     onlineBtn.type = 'button';
     onlineBtn.dataset.action = 'online';
     onlineBtn.addEventListener('click', () => cb.openOnline());
-    actions.append(single, two, onlineBtn);
+    const survivalBtn = el('button', 'primary alt', he.survival.button);
+    survivalBtn.type = 'button';
+    survivalBtn.dataset.action = 'survival';
+    survivalBtn.addEventListener('click', () => cb.survival());
+    actions.append(single, two, survivalBtn, onlineBtn);
     this.mapSeg = segmented(he.main.map, Object.fromEntries([...MAP_NAMES, 'random'].map((m) => [m, he.main.maps[m]])), (m) => cb.setMap(m));
     this.seedLine = el('p', 'note');
     this.reroll = el('button', 'ghost', he.main.reroll);

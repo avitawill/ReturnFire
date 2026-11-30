@@ -1,6 +1,6 @@
 // Combines a player's devices into one sim Intent per tick.
 
-import { idleIntent, type Intent } from '../sim/entities';
+import { idleIntent, type Intent, type ShopItem } from '../sim/entities';
 import type { VehicleType } from '../sim/tuning';
 import type { DeviceState, InputDevice } from './types';
 
@@ -8,6 +8,8 @@ export class PlayerInput {
   devices: InputDevice[];
   /** Vehicle chosen in the bay, consumed by the next tick. */
   private pendingSelect: VehicleType | null = null;
+  /** Survival purchases queued from the UI, one per tick. */
+  private pendingBuys: ShopItem[] = [];
   private secondaryLatch = false;
   pauseRequested = false;
   /** Last combined device state, for UI (e.g. pause handling). */
@@ -55,7 +57,12 @@ export class PlayerInput {
     if (this.secondaryLatch && !this.last?.secondary) this.secondaryLatch = false;
     else if (this.secondaryLatch) this.secondaryLatch = !!this.last?.secondary;
     it.select = this.pendingSelect;
+    it.buy = this.pendingBuys.shift() ?? null;
     return it;
+  }
+
+  buy(item: ShopItem) {
+    this.pendingBuys.push(item);
   }
 
   get hasPendingSelect() {

@@ -3,10 +3,11 @@
 
 import { he } from '../i18n/he';
 import { TouchDevice } from '../input/touch';
-import { otherSide, type GameState, type Side } from '../sim/entities';
+import { otherSide, type EndReason, type GameState, type ShopItem, type Side } from '../sim/entities';
 import type { SimEvent } from '../sim/events';
 import { VEHICLES, VEHICLE_TYPES, type VehicleType } from '../sim/tuning';
 import { drawVehicleIcon } from './icons';
+import { SurvivalPanel } from './survival-panel';
 import { Minimap } from './minimap';
 
 export type BayMode = 'start' | 'dock' | 'lost' | 'win' | 'lose';
@@ -17,12 +18,16 @@ export interface LayerCallbacks {
   toMenu(): void;
   toggleSound(): boolean;
   pause(): void;
+  buy?(item: ShopItem): void;
 }
 
 export class PlayerLayer {
   readonly el: HTMLDivElement;
   readonly side: Side;
   readonly touch: TouchDevice;
+  survival: SurvivalPanel | null = null;
+  /** Best survival score shown on the end screen (set by the game). */
+  best = { waves: 0, isNew: false };
   readonly minimap: Minimap;
   private hud: HTMLDivElement;
   private name: HTMLHeadingElement;
@@ -59,6 +64,7 @@ export class PlayerLayer {
     parent.append(this.el);
 
     this.touch = new TouchDevice(this.el);
+    if (cb.buy) this.survival = new SurvivalPanel(this.el, (item) => cb.buy!(item));
 
     this.hud = div('hud');
     this.hud.hidden = true;
@@ -173,7 +179,7 @@ export class PlayerLayer {
     this.toastT = sec;
   }
 
-  openBay(mode: BayMode, s: GameState, extra?: { time?: number; reason?: 'flagCaptured' | 'noJeeps'; winner?: Side }) {
+  openBay(mode: BayMode, s: GameState, extra?: { time?: number; reason?: EndReason; winner?: Side }) {
     this.mode = mode;
     const end = mode === 'win' || mode === 'lose';
     const m = he.menu;
@@ -181,7 +187,16 @@ export class PlayerLayer {
     let title = '';
     let body = '';
     const two = this.players === 2;
-    if (mode === 'start') {
+    const sv = s.survival;
+    if (mode === 'start' && sv) {
+      eyebrow = he.survival.eyebrow;
+      title = he.title;
+      body = he.survival.body;
+    } else if (mode === 'lose' && sv) {
+      eyebrow = this.best.isNew ? he.survival.newBest : he.survival.eyebrow;
+      title = he.survival.loseTitle;
+      body = he.survival.loseBody(Math.max(0, sv.wave - 1), sv.score, this.best.waves);
+    } else if (mode === 'start') {
       eyebrow = two ? he.player(this.side + 1) : m.startEyebrow;
       title = two ? m.dockTitle : he.title;
       body = m.startBody;
@@ -206,7 +221,7 @@ export class PlayerLayer {
     this.title.textContent = title;
     this.body.textContent = body;
     const foeFlag = s.flags[otherSide(this.side)];
-    this.note.hidden = end || mode === 'start';
+    this.note.hidden = end || mode === 'start' || !!sv;
     this.note.textContent = foeFlag.state === 'ground' ? m.flagExposed : m.towersLeft(s.sides[otherSide(this.side)].towersLeft);
     this.cards.hidden = end;
     this.endRow.hidden = !end;
@@ -274,15 +289,36 @@ export class PlayerLayer {
         }
         break;
       case 'vehicleSpawned':
-        if (e.side === me && s.time < 2) this.say(msg.intro(s.sides[me].padX < s.sides[otherSide(me)].padX), 5);
+        if (e.side === me && s.time < 2 && !s.survival) this.say(msg.intro(s.sides[me].padX < s.sides[otherSide(me)].padX), 5);
+        break;
+      case 'waveStart':
+        this.say(e.boss ? `${he.survival.waveStart(e.wave)} ${he.survival.bossComing}` : he.survival.waveStart(e.wave), 4);
+        break;
+      case 'waveCleared':
+        this.say(he.survival.cleared(e.wave, e.bonus), 4);
+        break;
+      case 'armageddon':
+        this.say(he.survival.armageddon, 2.5);
+        this.el.classList.remove('flash');
+        void this.el.offsetWidth;
+        this.el.classList.add('flash');
+        break;
+      case 'purchase':
+        if (e.item !== 'skip' && e.item !== 'useNuke') this.say(he.survival.bought(he.survival.items[e.item][0]), 2);
         break;
     }
+    this.survival?.onEvent(e);
   }
 
   update(dt: number, s: GameState, time: number) {
     if (this.toastT > 0) {
       this.toastT -= dt;
       if (this.toastT <= 0) this.toast.classList.remove('on');
+    }
+    if (this.survival) {
+      // The survival panel stays up while you pick a vehicle, but not over the end screen.
+      this.survival.show(s.winner === -1 && (this.mode === null || this.mode === 'dock' || this.mode === 'lost'));
+      this.survival.update(s);
     }
     const v = s.sides[this.side].vehicle;
     if (!v && !this.hud.hidden) {

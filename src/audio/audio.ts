@@ -287,6 +287,16 @@ export class AudioEngine {
         case 'vehicleLost':
           this.stopMusic(e.side);
           break;
+        case 'armageddon':
+          this.sfx('bigBoom', 1);
+          this.sfx('rumble', 1);
+          break;
+        case 'waveStart':
+          this.sfx('alarm', 0.8);
+          break;
+        case 'purchase':
+          this.sfx('dock', 0.7);
+          break;
         case 'gameOver':
           this.stopMusic();
           break;

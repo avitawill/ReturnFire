@@ -11,7 +11,7 @@ import { PALETTES as DEF_PALETTES, type Palette } from './modeldefs';
 export type { Palette };
 export const PALETTES: Record<Side, Palette> = { 0: DEF_PALETTES['0'], 1: DEF_PALETTES['1'] };
 export type Variant = Side | 'wreck';
-export type VehicleModelKind = VehicleType | 'drone' | 'ptank';
+export type VehicleModelKind = VehicleType | 'drone' | 'ptank' | 'boss';
 
 const templates = new Map<string, THREE.Object3D>();
 

@@ -34,7 +34,7 @@ function pair(seed: number, opts: { lag: number; jitter: number; delay: number; 
 describe('lockstep', () => {
   it('intents survive the wire format', () => {
     const it0 = { move: { x: 0.707, y: -0.5 }, fire: true, secondary: false, select: 'jeep' as const };
-    expect(fromWire(toWire(it0))).toEqual({ move: { x: 0.71, y: -0.5 }, fire: true, secondary: false, select: 'jeep' });
+    expect(fromWire(toWire(it0))).toEqual({ move: { x: 0.71, y: -0.5 }, fire: true, secondary: false, select: 'jeep', buy: null });
   });
 
   it('never puts -0 on the wire (JSON would turn it into 0 on the other machine)', () => {

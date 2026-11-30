@@ -84,6 +84,14 @@ export class Minimap {
       c.fillStyle = '#ff3b1f';
       c.fillRect((mf.x / TILE) * k - 3, (mf.y / TILE) * k - 3, 6, 6);
     }
+    // Survival: attackers on the map (red), helpers (blue).
+    if (s.survival)
+      for (const u of s.units) {
+        if (u.side === me && u.kind !== 'escort' && u.kind !== 'hunter') continue;
+        c.fillStyle = u.side === me ? '#9cc4ff' : u.kind === 'boss' ? '#ff3b1f' : '#ff7a5c';
+        const r = u.kind === 'boss' ? 5 : 3;
+        c.fillRect((u.x / TILE) * k - r / 2, (u.y / TILE) * k - r / 2, r, r);
+      }
     const v = s.sides[me].vehicle;
     if (v) {
       c.fillStyle = v.carrying && blink ? '#f0c24a' : '#ffffff';

@@ -9,6 +9,10 @@ Each side has a limited stock of helicopters, tanks, rocket launchers, jeeps and
 repairs a vehicle and returns it to stock. Lose your last jeep and you lose the war.
 
 Play against the AI (easy / medium / hard), split-screen against a friend, or online by room code.
+Or play **Survival** (הישרדות): defend your bunker against endless waves of tanks and gunships, with a
+battleship boss every fifth wave. Kills earn points to spend in the shop between (or during) waves:
+turret upgrades, repairs, roaming helper tanks and drones, extra vehicles, and a one-shot Armageddon
+that clears the screen.
 Seven hand-made maps plus random ones. Installable on Windows, Android and iPhone; works offline.
 
 ## Run it
@@ -70,6 +74,7 @@ to be told to accept it: repository *Settings* > *Pages* > *Build and deployment
 | Fire | Space (or J) | F / Enter | A, RT or RB | **אש** button |
 | Mine (launcher) | M or E | G / . (period) | B, X, LT or LB | **מוקש** button |
 | Pause | Esc or P | Esc / P | Start | — |
+| Survival shop / Armageddon | B / N | — | — | **חנות** / **הפעלת ארמגדון** buttons |
 
 Driving is screen-relative: up is always north. Menus work with mouse, touch, Tab/Enter, or a gamepad
 (stick or D-pad to move, A to choose, B to go back from pause).
@@ -90,7 +95,7 @@ With no gamepads connected, both players share the keyboard using the split layo
 ## URL options
 
 Useful for testing and sharing: `?map=twoShores|strait|atoll|random`, `?seed=123`,
-`?difficulty=easy|medium|hard`, `?quality=low|medium|high`, `?play=1|2` (skip the menu),
+`?difficulty=easy|medium|hard`, `?quality=low|medium|high`, `?play=1|2|survival` (skip the menu),
 `?speed=4` (faster simulation).
 
 ## Tests

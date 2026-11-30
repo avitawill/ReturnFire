@@ -14,7 +14,7 @@ import { TILE, HEIGHT } from '../sim/tuning';
 import { PlayerLayer } from '../ui/player-layer';
 import { Screens } from '../ui/screens';
 import { EventBus } from './bus';
-import { AiController, type Controller } from './controllers';
+import { AiController, IdleController, type Controller } from './controllers';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { RelayClient, relayUrl, saveRelayUrl, type RelayEvent } from '../net/client';
 import { delayForRtt, Lockstep, type NetMsg } from '../net/lockstep';
@@ -42,7 +42,7 @@ export interface GameConfig {
   difficulty?: Difficulty;
   map?: string;
   /** Start a match straight away (tests, links) instead of showing the main menu. */
-  autostart?: 1 | 2;
+  autostart?: 1 | 2 | 'survival';
   /** Simulation speed multiplier (tests). */
   speed?: number;
 }
@@ -58,6 +58,22 @@ const KEYS_P2: KeyScheme = {
   up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
   fire: ['Enter', 'ShiftRight', 'Slash'], secondary: ['Period', 'ControlRight'], pause: ['KeyP'],
 };
+
+function bestSurvival(): number {
+  try {
+    return Number(localStorage.getItem('mivtza.survivalBest') ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveBestSurvival(n: number) {
+  try {
+    localStorage.setItem('mivtza.survivalBest', String(n));
+  } catch {
+    /* ignore */
+  }
+}
 
 export class Game {
   readonly root: HTMLElement;
@@ -121,6 +137,7 @@ export class Game {
     addEventListener('keydown', (e) => this.onKey(e));
     this.screens = new Screens(root, {
       start: (p) => this.startMatch(p),
+      survival: () => this.startMatch(1, undefined, undefined, 'survival'),
       setMap: (m) => this.updateSetting({ map: m }, true),
       reroll: () => this.updateSetting({ randomSeed: 1 + Math.floor(Math.random() * 9999) }, true),
       setDifficulty: (d) => this.updateSetting({ difficulty: d as Difficulty }),
@@ -151,7 +168,8 @@ export class Game {
     this.setupInstall();
     addEventListener('resize', () => this.resize());
     if (cfg.seed !== undefined) this.seed = cfg.seed;
-    if (cfg.autostart) this.startMatch(cfg.autostart, cfg.seed);
+    if (cfg.autostart === 'survival') this.startMatch(1, cfg.seed, undefined, 'survival');
+    else if (cfg.autostart) this.startMatch(cfg.autostart, cfg.seed);
     else this.showMenu();
     this.resize();
   }
@@ -247,12 +265,16 @@ export class Game {
     return [[this.keyboards.p1], [this.keyboards.p2]];
   }
 
-  startMatch(players: 1 | 2, seed?: number, online?: { local: Side; map: string; delay: number }) {
+  /** Game mode of the current match. */
+  mode: 'ctf' | 'survival' = 'ctf';
+
+  startMatch(players: 1 | 2, seed?: number, online?: { local: Side; map: string; delay: number }, mode: 'ctf' | 'survival' = 'ctf') {
+    this.mode = online ? 'ctf' : mode;
     const s = this.settings;
     if (!online) this.leaveOnline();
     this.players = players;
     this.seed = seed ?? (s.map === 'random' ? s.randomSeed : (Math.random() * 2 ** 31) | 0);
-    this.state = createGame({ seed: this.seed, map: online?.map ?? s.map });
+    this.state = createGame({ seed: this.seed, map: online?.map ?? s.map, mode: this.mode });
     this.renderer.setState(this.state);
     this.clearLayers();
     const devices = this.assignDevices(players);
@@ -263,7 +285,7 @@ export class Game {
         side,
         {
           select: (t) => this.inputs[i].select(t),
-          again: () => (this.net ? this.showMenu() : this.startMatch(this.players)),
+          again: () => (this.net ? this.showMenu() : this.startMatch(this.players, undefined, undefined, this.mode)),
           toMenu: () => this.showMenu(),
           toggleSound: () => {
             this.audio.unlock();
@@ -272,6 +294,7 @@ export class Game {
             return !this.audio.muted;
           },
           pause: () => this.setPaused(true),
+          buy: this.mode === 'survival' ? (item) => this.inputs[i]?.buy(item) : undefined,
         },
         players,
       );
@@ -282,7 +305,7 @@ export class Game {
     }
     // Keep the full-screen overlays above the player layers.
     this.root.append(this.screens.root);
-    this.opponent = players === 1 && !online ? new AiController(1, s.difficulty, this.seed) : null;
+    this.opponent = players === 1 && !online && this.mode === 'ctf' ? new AiController(1, s.difficulty, this.seed) : players === 1 && !online ? new IdleController() : null;
     this.audio.setPlayers(online ? [online.local] : players === 1 ? [0] : [0, 1]);
     this.renderer.setLocalSides(online ? [online.local] : players === 1 ? [0] : [0, 1]);
     if (online && this.net) {
@@ -325,6 +348,11 @@ export class Game {
   }
 
   private onKey(e: KeyboardEvent) {
+    if (this.phase === 'play' && !this.paused && this.mode === 'survival' && !e.repeat) {
+      const l = this.layers[0];
+      if (e.code === 'KeyB' && l?.survival) l.survival.toggleShop();
+      if (e.code === 'KeyN') this.inputs[0]?.buy('useNuke');
+    }
     if (e.code !== 'Escape') return;
     const open = this.screens.open;
     if (open === 'online') this.showMenu();
@@ -444,6 +472,8 @@ export class Game {
     if (this.phase !== 'play' || this.paused || this.state.winner !== -1) return false;
     const pending = this.inputs.some((i) => i.hasPendingSelect);
     // Single player pauses while choosing a vehicle (prototype); split screen runs once anyone has launched.
+    // Survival keeps running once begun: the waves do not wait (and you may have nothing left to launch).
+    if (this.players === 1 && this.mode === 'survival') return this.begun || pending;
     if (this.players === 1) return this.layers.some((l) => !l.bayOpen) || pending;
     return this.begun || pending;
   }
@@ -617,6 +647,13 @@ export class Game {
         const l = this.layerOf(e.side);
         if (l && this.state.winner === -1) l.openBay('dock', this.state);
       } else if (e.type === 'gameOver') {
+        if (this.state.survival) {
+          const waves = Math.max(0, this.state.survival.wave - 1);
+          const best = bestSurvival();
+          const isNew = waves > best;
+          if (isNew) saveBestSurvival(waves);
+          for (const l of this.layers) l.best = { waves: Math.max(best, waves), isNew };
+        }
         for (const l of this.layers) {
           const won = e.winner === l.side;
           l.openBay(won ? 'win' : 'lose', this.state, { reason: e.reason, winner: e.winner });

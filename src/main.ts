@@ -38,7 +38,7 @@ if (!webglAvailable()) {
   const difficulty = d === 'easy' || d === 'medium' || d === 'hard' ? d : undefined;
   const map = params.get('map') ?? undefined;
   const play = params.get('play');
-  const autostart = play === '1' ? 1 : play === '2' ? 2 : undefined;
+  const autostart = play === '1' ? 1 : play === '2' ? 2 : play === 'survival' ? 'survival' : undefined;
   const speed = params.has('speed') ? Math.min(16, Math.max(0.25, Number(params.get('speed')) || 1)) : undefined;
   loadModels().then(() => {
     const game = new Game(root, { seed, quality, difficulty, map, autostart, speed });

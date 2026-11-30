@@ -303,3 +303,24 @@ A bar floats over the opponent's vehicle (the AI's in single player, the other p
 split screen), green above 60 % armour, yellow above 30 %, red below. It is a billboarded sprite drawn
 over everything so it stays readable; your own armour stays in the HUD. Patrol tanks and towers do not
 get bars (towers already darken as they take damage).
+
+## Survival mode
+
+A single-player mode on the same maps: the player keeps only their own island; the enemy island's
+structures are removed. Waves of attackers come from the far side: light tanks (ground, follow a
+Dijkstra flow field to the bunker; water impassable, walls cost more so they prefer to go round but can
+break through), gunships (fly straight in) and, every fifth wave, a battleship boss that sails a sea
+route (open water preferred, passes under bridges) and shells the base from 380 px offshore. The bunker
+is destructible in this mode (2000 hp); losing it ends the run. Best wave reached is kept locally.
+
+Every kill pays points (10 / 16 / 150 for the boss) plus a wave-clear bonus. The shop (opens itself
+after each wave, B or the button any time) sells: turret upgrades (3 levels, more damage and rate,
+heals the guns), repair (rebuilds destroyed guns and walls), bunker repair, roaming helpers (an escort
+tank that patrols near the bunker, a hunter drone that chases gunships), extra vehicles, and the
+Armageddon: one charge at a time, it destroys every attacker on the map and takes 45 % off the boss, so
+the boss still has to be fought. Purchases travel as an intent (`Intent.buy`), so the sim stays
+deterministic and replayable. While the vehicle bay is open the game keeps running in survival (in
+CTF single player it pauses), otherwise choosing a vehicle would be a free time-out.
+
+Particle sprites are now capped at a quarter of the view: a smoke puff right in front of the camera
+could otherwise black out the screen (seen after an Armageddon near the helicopter).

@@ -236,6 +236,35 @@ function fpv(p: Palette): PartDef[] {
   ];
 }
 
+/** The survival boss: a battleship with two gun turrets (only the forward one turns). */
+function battleship(p: Palette): PartDef[] {
+  const h = new ModelBuilder();
+  // Hull: pointed bow at +x, seen from the side and from above.
+  h.prism([[-48, -4], [40, -4], [56, 4], [-50, 4]], 26, '#5a6266', 0, 0, 0);
+  h.prism([[-46, 4], [52, 4], [54, 6], [-48, 6]], 24, '#6f777a', 0, 0, 0);
+  h.box(70, 1, 22, '#7f8a7d', -2, 6.5, 0);
+  h.box(90, 1.2, 26.4, p.d, 0, 1.5, 0);
+  // Superstructure, bridge, funnels, mast.
+  h.box(26, 9, 14, '#6a7275', -10, 11, 0);
+  h.box(14, 7, 12, '#7b8487', -6, 19, 0);
+  h.box(13.6, 2, 12.4, OPENING, -0.5, 20.5, 0);
+  h.cyl(3.2, 3.6, 12, 10, '#3d4447', -20, 16, 0);
+  h.cyl(0.7, 0.7, 22, 6, METAL, -4, 32, 0);
+  h.box(1, 1, 12, METAL, -4, 36, 0);
+  h.box(6, 0.6, 26.4, p.b, -36, 6.4, 0);
+  // Aft gun (fixed).
+  h.cyl(6, 6.5, 4, 12, '#596164', -34, 9, 0);
+  h.cyl(1.2, 1.2, 14, 8, OPENING, -45, 11, 0, 'x');
+  const t = new ModelBuilder();
+  t.cyl(7, 7.5, 5, 12, '#596164', 0, 2.5, 0);
+  t.box(9, 4, 10, '#4b5356', 2, 6, 0);
+  for (const z of [-2.5, 2.5]) t.cyl(1.3, 1.3, 20, 8, OPENING, 14, 6.5, z, 'x');
+  return [
+    { name: 'hull', geo: h.build(), material: 'satin' },
+    { name: 'turret', geo: t.build(), material: 'satin', at: [24, 7, 0] },
+  ];
+}
+
 // ---------------------------------------------------------------- structures
 
 /** Square frustum (pyramid stump) via a 4-sided cylinder turned 45 degrees. */
@@ -382,6 +411,7 @@ export function allModels(): ModelDef[] {
     const p = PALETTES[v];
     out.push({ id: `drone.${v}`, parts: drone(p) });
     out.push({ id: `fpv.${v}`, parts: fpv(p) });
+    out.push({ id: `boss.${v}`, parts: battleship(p) });
     out.push({ id: `tower.${v}`, parts: tower(p) });
     out.push({ id: `bunker.${v}`, parts: bunker(p, v) });
     out.push({ id: `turret.${v}`, parts: turret(p, false) });
