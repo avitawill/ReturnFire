@@ -105,6 +105,11 @@ export class ReticleView {
       }
   }
 
+  /** A side's marker, so its own seat view can leave it out (it has a crosshair instead). */
+  marker(side: Side): THREE.Object3D | undefined {
+    return this.markers.get(side)?.group;
+  }
+
   update(s: GameState, time: number) {
     for (const [side, m] of this.markers) m.update(s, side, this.terrain, time);
   }

@@ -53,11 +53,11 @@ const MAX_STEPS_PER_FRAME = 8;
 /** Split-screen keyboard layouts used when no gamepads are connected. */
 const KEYS_P1: KeyScheme = {
   up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
-  fire: ['KeyF', 'Space'], secondary: ['KeyG', 'KeyE'], pause: ['Escape'],
+  fire: ['KeyF', 'Space'], secondary: ['KeyG', 'KeyE'], pause: ['Escape'], view: ['KeyV'],
 };
 const KEYS_P2: KeyScheme = {
   up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
-  fire: ['Enter', 'ShiftRight', 'Slash'], secondary: ['Period', 'ControlRight'], pause: ['KeyP'],
+  fire: ['Enter', 'ShiftRight', 'Slash'], secondary: ['Period', 'ControlRight'], pause: ['KeyP'], view: ['Comma'],
 };
 
 function bestSurvival(): number {
@@ -101,6 +101,8 @@ export class Game {
   private speed: number;
   private begun = false;
   private deadT: Record<Side, number> = { 0: 0, 1: 0 };
+  /** Which sides look out from inside their vehicle. */
+  private pov: Record<Side, boolean> = { 0: false, 1: false };
   private skullT: Record<Side, number | null> = { 0: null, 1: null };
   /** The last vehicle was a drone spent on purpose: no skull for that. */
   private spent: Record<Side, boolean> = { 0: false, 1: false };
@@ -302,11 +304,14 @@ export class Game {
             return !this.audio.muted;
           },
           pause: () => this.setPaused(true),
+          view: () => this.toggleView(side),
           buy: this.mode === 'survival' ? (item) => this.inputs[i]?.buy(item) : undefined,
         },
         players,
       );
       layer.setSound(!this.audio.muted);
+      this.pov[side] = s.view === 'pov';
+      layer.setView(this.pov[side]);
       layer.el.addEventListener('pointerdown', () => this.skipSkull(side));
       this.layers.push(layer);
       this.inputs.push(new PlayerInput([...devices[i], layer.touch]));
@@ -343,6 +348,16 @@ export class Game {
     this.screens.hideAll();
     this.resize();
     for (const l of this.layers) l.openBay('start', this.state);
+  }
+
+  /** Switches a player between the overhead view and the vehicle's seat. */
+  toggleView(side: Side) {
+    const l = this.layerOf(side);
+    if (!l || l.bayOpen) return;
+    this.pov[side] = !this.pov[side];
+    l.setView(this.pov[side], true);
+    this.settings.view = this.pov[side] ? 'pov' : 'top';
+    saveSettings(this.settings);
   }
 
   setPaused(p: boolean) {
@@ -513,7 +528,11 @@ export class Game {
     this.stats.frames++;
 
     if (this.phase === 'play' && !this.paused) {
-      for (const i of this.inputs) i.poll();
+      this.inputs.forEach((i, n) => {
+        i.poll();
+        if (i.viewRequested) this.toggleView(this.layers[n].side);
+        i.viewRequested = false;
+      });
       if (this.inputs.some((i) => i.pauseRequested)) {
         for (const i of this.inputs) i.pauseRequested = false;
         this.setPaused(true);
@@ -560,6 +579,7 @@ export class Game {
     this.audio.update(this.layers.map((l) => ({ side: l.side, x: this.renderer.cameras[l.side]?.x ?? 0, y: this.renderer.cameras[l.side]?.y ?? 0 })));
     const orbit = this.phase === 'menu' || this.layers.every((l) => l.mode === 'start' || l.mode === 'win');
     this.renderer.draw(dt, this.time, this.views(), orbit);
+    for (const l of this.layers) l.setSight(this.renderer.sights[l.side]);
   }
 
   private tick() {
@@ -573,7 +593,7 @@ export class Game {
   private netTick(): boolean {
     const net = this.net!;
     const input = this.inputOf(net.local);
-    const ok = net.lock!.tick(input ? input.intent() : { move: { x: 0, y: 0 }, fire: false, secondary: false, select: null });
+    const ok = net.lock!.tick(input ? input.intent(this.seatOf(net.local)) : { move: { x: 0, y: 0 }, fire: false, secondary: false, select: null });
     if (ok) {
       net.stallT = 0;
       this.stats.ticks++;
@@ -603,9 +623,14 @@ export class Game {
     return i >= 0 ? this.inputs[i] : undefined;
   }
 
+  /** Set when `side` steers from inside its vehicle. */
+  private seatOf(side: Side) {
+    return this.pov[side] ? { vehicle: this.state.sides[side].vehicle, tick: this.state.tick } : undefined;
+  }
+
   private intentFor(side: Side): Intent {
     const input = this.inputOf(side);
-    if (input) return input.intent();
+    if (input) return input.intent(this.seatOf(side));
     return this.opponent!.intent(this.state, side);
   }
 
@@ -739,7 +764,7 @@ export class Game {
   private views(): ViewSpec[] {
     const rects = this.rects();
     if (this.phase !== 'play') return [{ side: 0, ...rects[0] }];
-    return this.layers.map((l, i) => ({ side: l.side, ...rects[i], skull: this.skullT[l.side] }));
+    return this.layers.map((l, i) => ({ side: l.side, ...rects[i], skull: this.skullT[l.side], pov: this.pov[l.side] }));
   }
 
   resize() {

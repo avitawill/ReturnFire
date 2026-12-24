@@ -4,8 +4,9 @@
 
 import { otherSide, type GameState, type Vehicle } from '../entities';
 import { dist } from '../math';
-import { FPV, PLAYER, PROJECTILE, VEHICLES } from '../tuning';
+import { FPV, HEIGHT, PLAYER, PROJECTILE, VEHICLES } from '../tuning';
 import { structAt } from '../world';
+import { nearestTarget, targetHeight } from './combat';
 
 export interface AimPoint {
   x: number;
@@ -18,6 +19,32 @@ export interface AimPoint {
 }
 
 const STEP = 6;
+
+/** What a seat view's crosshair sits on, for every vehicle. `h` is its height. */
+export function sightPoint(s: GameState, v: Vehicle): { x: number; y: number; h: number; locked: boolean } {
+  const G = HEIGHT.ground;
+  const nose = aimPoint(s, v);
+  if (nose) return { x: nose.x, y: nose.y, h: nose.locked ? G + 10 : G, locked: nose.locked };
+  if (v.type === 'jeep') {
+    const p = gunAim(s, v);
+    return { x: p.x, y: p.y, h: G + 9, locked: p.locked };
+  }
+  // The tank's turret and the launcher's rockets pick the nearest target themselves.
+  const tank = v.type === 'tank';
+  const tg = nearestTarget(s, v.side, v.x, v.y, tank ? PLAYER.tankAimRange : PLAYER.rocket.range, !tank, v.a);
+  if (tg && !tank) return { x: tg.e.x, y: tg.e.y, h: targetHeight(tg), locked: true };
+  const ca = Math.cos(v.ta);
+  const sa = Math.sin(v.ta);
+  const range = tank ? PLAYER.tankShell.speed * PLAYER.tankShell.life : 300;
+  const foe = otherSide(v.side);
+  for (let d = 16; d <= range; d += STEP) {
+    const x = v.x + ca * d;
+    const y = v.y + sa * d;
+    const st = structAt(s, x, y);
+    if ((st && st.alive && st.side === foe) || (tg && dist(tg.e.x, tg.e.y, x, y) < 16)) return { x, y, h: G + 12, locked: true };
+  }
+  return { x: v.x + ca * range, y: v.y + sa * range, h: G + 12, locked: false };
+}
 
 /** Reticle for vehicles that aim with their nose: the drone and the helicopter. */
 export function aimPoint(s: GameState, v: Vehicle): AimPoint | null {
@@ -46,7 +73,7 @@ function fpvAim(s: GameState, v: Vehicle): AimPoint {
 
 function gunAim(s: GameState, v: Vehicle): AimPoint {
   const foe = otherSide(v.side);
-  const g = PLAYER.heliGun;
+  const g = v.type === 'jeep' ? PLAYER.jeepGun : PLAYER.heliGun;
   const range = g.speed * g.life;
   const ca = Math.cos(v.a);
   const sa = Math.sin(v.a);

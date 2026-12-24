@@ -18,6 +18,7 @@ export interface LayerCallbacks {
   toMenu(): void;
   toggleSound(): boolean;
   pause(): void;
+  view(): void;
   buy?(item: ShopItem): void;
 }
 
@@ -35,6 +36,11 @@ export class PlayerLayer {
   private fuel: HTMLElement;
   private ammo: HTMLElement;
   private toast: HTMLDivElement;
+  private viewBtn: HTMLButtonElement;
+  private pov = false;
+  /** Seat view dressing: crosshair, drone goggles, hit flash. */
+  private scope: HTMLDivElement;
+  private sight: HTMLDivElement;
   private toastT = 0;
   private menu: HTMLDivElement;
   private eyebrow: HTMLParagraphElement;
@@ -63,6 +69,12 @@ export class PlayerLayer {
     this.el.dataset.side = String(side);
     parent.append(this.el);
 
+    this.scope = div('scope');
+    this.scope.hidden = true;
+    this.sight = div('sight');
+    this.sight.hidden = true;
+    this.scope.append(this.sight);
+    this.el.append(this.scope);
     this.touch = new TouchDevice(this.el);
     if (cb.buy) this.survival = new SurvivalPanel(this.el, (item) => cb.buy!(item));
 
@@ -95,7 +107,21 @@ export class PlayerLayer {
     pauseBtn.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="4" width="3.5" height="12" rx="1"/><rect x="11.5" y="4" width="3.5" height="12" rx="1"/></svg>';
     pauseBtn.addEventListener('click', () => this.cb.pause());
     const hudSide = div('hud-side');
-    hudSide.append(this.minimap.canvas, pauseBtn);
+    this.viewBtn = document.createElement('button');
+    this.viewBtn.type = 'button';
+    this.viewBtn.className = 'pause-btn view-btn';
+    this.viewBtn.dataset.action = 'view';
+    this.viewBtn.setAttribute('aria-label', he.hud.view);
+    this.viewBtn.title = `${he.hud.view} (V)`;
+    this.viewBtn.textContent = 'POV';
+    // Released focus, so Space keeps firing instead of pressing the button again.
+    this.viewBtn.addEventListener('click', () => {
+      this.viewBtn.blur();
+      this.cb.view();
+    });
+    const buttons = div('hud-buttons');
+    buttons.append(pauseBtn, this.viewBtn);
+    hudSide.append(this.minimap.canvas, buttons);
     this.hud.append(stat, hudSide);
     this.el.append(this.hud);
 
@@ -167,6 +193,24 @@ export class PlayerLayer {
   setSound(on: boolean) {
     this.sound.textContent = on ? he.menu.soundOn : he.menu.soundOff;
     this.sound.setAttribute('aria-pressed', String(on));
+  }
+
+  setView(pov: boolean, announce = false) {
+    this.pov = pov;
+    this.minimap.heading = pov;
+    this.viewBtn.setAttribute('aria-pressed', String(pov));
+    if (announce) this.say(pov ? he.msg.povOn : he.msg.povOff, 2.5);
+  }
+
+  /** Crosshair position in the view (0..1), or null when there is none. */
+  setSight(p: { x: number; y: number; locked: boolean } | null) {
+    this.sight.hidden = !p;
+    if (!p) return;
+    // Targets right below or beside the vehicle: keep the crosshair at the edge.
+    const inView = (n: number) => Math.max(0.05, Math.min(0.94, n)) * 100;
+    this.sight.style.left = `${inView(p.x)}%`;
+    this.sight.style.top = `${inView(p.y)}%`;
+    this.sight.classList.toggle('locked', p.locked);
   }
 
   setRect(x: number, y: number, w: number, h: number) {
@@ -264,6 +308,13 @@ export class PlayerLayer {
     const me = this.side;
     const msg = he.msg;
     switch (e.type) {
+      case 'vehicleHit':
+        if (e.side === me && this.pov) {
+          this.scope.classList.remove('hit');
+          void this.scope.offsetWidth;
+          this.scope.classList.add('hit');
+        }
+        break;
       case 'flagRevealed':
         this.say(e.side === me ? msg.ourFlagRevealed : msg.flagRevealed, 5);
         break;
@@ -321,6 +372,8 @@ export class PlayerLayer {
       this.survival.update(s);
     }
     const v = s.sides[this.side].vehicle;
+    this.scope.hidden = !this.pov || !v || this.bayOpen;
+    this.scope.classList.toggle('goggles', v?.type === 'fpv');
     if (!v && !this.hud.hidden) {
       this.hud.hidden = true;
       this.touch.setVisible(false);

@@ -224,7 +224,15 @@ export interface Intent {
   select: VehicleType | null;
   /** Survival shop purchase or action this tick, if any. */
   buy?: ShopItem | null;
+  /**
+   * Set when steering from inside the vehicle: `move` is then the heading to hold,
+   * and weapons that aim themselves only pick targets in front.
+   */
+  gear?: Gear;
 }
+
+/** Drive along the heading, back away from it, or turn on the spot. */
+export type Gear = 'forward' | 'reverse' | 'pivot';
 
 export const idleIntent = (): Intent => ({ move: { x: 0, y: 0 }, fire: false, secondary: false, select: null });
 

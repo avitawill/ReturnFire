@@ -357,3 +357,21 @@ It is off when `?quality=` is in the URL, so tests and screenshots are repeatabl
 rendering, low runs at about 8 fps against 13 before the overhaul, mostly from the more detailed models.
 The driving, tower and music browser tests now run on low, since software rendering manages under
 1 fps on high; the visual test still covers the default presets (high on desktop, medium on mobile).
+
+## Seat view (POV)
+
+V, gamepad Y or the POV button (comma for player 2 on a shared keyboard) switches between the overhead
+camera and a view from inside the vehicle. It works in every mode, per player, and the choice is remembered.
+
+- **Steering is relative to the vehicle**: left and right turn it on the spot or while driving, up drives,
+  down reverses at 55 % speed. `src/input/driver.ts` turns that into ordinary intents plus a `gear`, so the
+  sim stays deterministic and online play works. Without a `gear` the sim behaves exactly as before, so the
+  overhead controls and the AI are unchanged. Turning is slower than the sim allows, or the view would spin.
+- **Weapons that aim themselves** (tank turret, launcher rockets) only pick targets within about 37 degrees
+  of straight ahead in this view. Shooting at something behind you is baffling from the seat.
+- **Online**, both players should be on this version: an older copy ignores the gear and would keep having
+  to resynchronise.
+- The crosshair uses the sim's own hit rules (`sightPoint`). The sim has no vertical aiming, so a wall right
+  below the helicopter still counts as the target, and the crosshair drops to the bottom edge to show it.
+- The camera (`src/render/pov.ts`) rides on the vehicle model and swoops between the two views. With
+  reduced motion it cuts instead, and does not lean or shake.

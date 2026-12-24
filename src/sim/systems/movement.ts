@@ -101,7 +101,8 @@ export function moveVehicle(c: Ctx, v: Vehicle, intent: Intent): boolean {
   if (m > PLAYER.deadzone) {
     const d = adiff(Math.atan2(iy, ix), v.a);
     v.a += clamp(d, -spec.turn * dt, spec.turn * dt);
-    const f = Math.max(0, Math.cos(d)) * m * sp * dt;
+    const g = intent.gear === 'reverse' ? -PLAYER.reverseSpeed : intent.gear === 'pivot' ? 0 : 1;
+    const f = Math.max(0, Math.cos(d)) * m * sp * dt * g;
     const nx = v.x + Math.cos(v.a) * f;
     const ny = v.y + Math.sin(v.a) * f;
     if (spec.fly) {
@@ -113,7 +114,7 @@ export function moveVehicle(c: Ctx, v: Vehicle, intent: Intent): boolean {
       if (canStand(c, v.x, ny, spec.radius, mv)) v.y = ny;
     }
     v.steer = clamp(d * 1.5, -1, 1);
-    v.throttle = m;
+    v.throttle = m * g;
   } else {
     v.steer = 0;
     v.throttle = 0;

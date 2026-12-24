@@ -4,13 +4,13 @@ const DEADZONE = 0.2;
 
 /**
  * Standard-mapping gamepad: left stick or D-pad to drive, A / right trigger
- * to fire, B / X for a mine, Start to pause.
+ * to fire, B / X for a mine, Y to switch view, Start to pause.
  */
 export class GamepadDevice implements InputDevice {
   readonly kind = 'gamepad' as const;
   /** Index into navigator.getGamepads(). */
   index: number;
-  private prev = { secondary: false, pause: false, confirm: false, back: false, up: false, down: false, left: false, right: false };
+  private prev = { secondary: false, pause: false, view: false, confirm: false, back: false, up: false, down: false, left: false, right: false };
   private lastUse = -1e9;
   /** Edge-triggered menu navigation, filled by read(). */
   nav = { confirm: false, back: false, up: false, down: false, left: false, right: false };
@@ -55,6 +55,8 @@ export class GamepadDevice implements InputDevice {
     st.secondary = sec;
     const pause = b(9) || b(8);
     st.pause = pause && !this.prev.pause;
+    const view = b(3);
+    st.view = view && !this.prev.view;
     const up = du || y < -0.6;
     const down = dd || y > 0.6;
     const left = dl || x < -0.6;
@@ -67,7 +69,7 @@ export class GamepadDevice implements InputDevice {
       left: left && !this.prev.left,
       right: right && !this.prev.right,
     };
-    this.prev = { secondary: sec, pause, confirm: b(0), back: b(1), up, down, left, right };
+    this.prev = { secondary: sec, pause, view, confirm: b(0), back: b(1), up, down, left, right };
     if (m > DEADZONE || pad.buttons.some((bt) => bt.pressed)) this.lastUse = performance.now();
     return st;
   }
@@ -77,7 +79,7 @@ export class GamepadDevice implements InputDevice {
   }
 
   reset() {
-    this.prev = { secondary: false, pause: false, confirm: false, back: false, up: false, down: false, left: false, right: false };
+    this.prev = { secondary: false, pause: false, view: false, confirm: false, back: false, up: false, down: false, left: false, right: false };
   }
 
   dispose() {}

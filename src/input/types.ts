@@ -7,6 +7,8 @@ export interface DeviceState {
   secondary: boolean;
   /** Edge-triggered menu/pause request. */
   pause: boolean;
+  /** Edge-triggered: switch between the overhead and the seat view. */
+  view: boolean;
 }
 
 export interface InputDevice {
@@ -19,4 +21,4 @@ export interface InputDevice {
   dispose(): void;
 }
 
-export const emptyDevice = (): DeviceState => ({ move: { x: 0, y: 0 }, fire: false, secondary: false, pause: false });
+export const emptyDevice = (): DeviceState => ({ move: { x: 0, y: 0 }, fire: false, secondary: false, pause: false, view: false });

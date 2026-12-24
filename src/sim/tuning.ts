@@ -50,6 +50,8 @@ export const PLAYER = {
   deadzone: 0.15,
   /** Speed multiplier with an empty tank (ground vehicles). */
   noFuelSpeed: 0.3,
+  /** Speed multiplier in reverse (steering from inside the vehicle). */
+  reverseSpeed: 0.55,
   /** Speed multiplier in water (jeep). */
   waterSpeed: 0.45,
   /** Seconds a non-amphibious ground vehicle takes to sink. */
@@ -67,6 +69,8 @@ export const PLAYER = {
   jeepGun: { speed: 420, life: 0.45, dmg: 4, spread: 0.08, muzzle: 14 },
   tankShell: { speed: 380, life: 0.7, dmg: 36, muzzle: 20 },
   tankAimRange: 235,
+  /** Half-angle in front of the vehicle where guns find targets when it is driven from the seat. */
+  seatCone: 0.65,
   tankTurretTurn: 5,
   rocket: { speed: 250, turn: 3.5, life: 1.9, dmg: 60, range: 420, muzzle: 10 },
   mine: { dropBehind: 20, triggerDist: 17, dmg: 90 },

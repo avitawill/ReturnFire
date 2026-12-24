@@ -8,9 +8,10 @@ export interface KeyScheme {
   fire: string[];
   secondary: string[];
   pause: string[];
+  view: string[];
 }
 
-/** Arrows or WASD to drive, Space to fire, M/E for a mine, Escape/P to pause. */
+/** Arrows or WASD to drive, Space to fire, M/E for a mine, V to switch view, Escape/P to pause. */
 export const DEFAULT_KEYS: KeyScheme = {
   up: ['ArrowUp', 'KeyW'],
   down: ['ArrowDown', 'KeyS'],
@@ -19,6 +20,7 @@ export const DEFAULT_KEYS: KeyScheme = {
   fire: ['Space', 'KeyJ'],
   secondary: ['KeyM', 'KeyE', 'KeyK'],
   pause: ['Escape', 'KeyP'],
+  view: ['KeyV'],
 };
 
 export class KeyboardDevice implements InputDevice {
@@ -39,7 +41,7 @@ export class KeyboardDevice implements InputDevice {
 
   private owns(code: string) {
     const s = this.scheme;
-    return [s.up, s.down, s.left, s.right, s.fire, s.secondary, s.pause].some((l) => l.includes(code));
+    return [s.up, s.down, s.left, s.right, s.fire, s.secondary, s.pause, s.view].some((l) => l.includes(code));
   }
 
   private onDown = (e: KeyboardEvent) => {
@@ -69,6 +71,7 @@ export class KeyboardDevice implements InputDevice {
     // Mines are edge-triggered: report a press for one frame even if released before polling.
     st.secondary = this.any(s.secondary) || s.secondary.some((c) => this.pressed.has(c));
     st.pause = s.pause.some((c) => this.pressed.has(c));
+    st.view = s.view.some((c) => this.pressed.has(c));
     this.pressed.clear();
     return st;
   }

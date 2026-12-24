@@ -134,7 +134,8 @@ vec4 triNoise(vec3 p, vec3 w) {
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMetal;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifndef PLAIN\nnormal = bumpNormal(-vViewPosition, normal, sBump, 1.6);\n#endif');
+      // Seen from close up (seat view) the relief would break into blocks, so it eases off.
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifndef PLAIN\nnormal = bumpNormal(-vViewPosition, normal, sBump * smoothstep(0.02, 0.3, length(fwidth(vObj))), 1.6);\n#endif');
   };
   mat.customProgramCacheKey = () => (plain ? 'surface-plain' : 'surface');
   return mat;

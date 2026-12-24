@@ -175,6 +175,30 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .pause-btn svg { width: 20px; height: 20px; fill: var(--paper); }
 .pause-btn:hover { border-color: var(--paper); }
 #game.split .pause-btn { width: 36px; height: 36px; }
+.hud-buttons { display: flex; flex-direction: column; gap: 6px; }
+.view-btn { font: 700 13px var(--body); letter-spacing: .04em; color: var(--paper); }
+.view-btn[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: #17130a; }
+
+/* ---- seat view ---- */
+.layer > .scope { position: absolute; inset: 0; pointer-events: none; }
+.scope::after { content: ''; position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 110px 30px #d1240c; }
+.scope.hit::after { animation: scope-hit .45s ease-out; }
+@keyframes scope-hit { 0% { opacity: .5; } 100% { opacity: 0; } }
+.sight { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; color: #f4ecd2; border: 2px solid; border-radius: 50%;
+  box-shadow: 0 0 0 1px #0b121499, inset 0 0 0 1px #0b121499; }
+.sight::before { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 1px #0b121499; }
+.sight.locked { color: #ff4a2e; border-radius: 6px; }
+.scope.goggles { background:
+    repeating-linear-gradient(0deg, #0000 0 2px, #0000001f 2px 3px),
+    radial-gradient(ellipse at center, #0000 52%, #000000b8 100%); }
+.scope.goggles::before { content: ''; position: absolute; inset: 14%; opacity: .55;
+  --c: #e9fff0; background:
+    linear-gradient(var(--c) 0 0) 0 0 / 26px 2px, linear-gradient(var(--c) 0 0) 0 0 / 2px 26px,
+    linear-gradient(var(--c) 0 0) 100% 0 / 26px 2px, linear-gradient(var(--c) 0 0) 100% 0 / 2px 26px,
+    linear-gradient(var(--c) 0 0) 0 100% / 26px 2px, linear-gradient(var(--c) 0 0) 0 100% / 2px 26px,
+    linear-gradient(var(--c) 0 0) 100% 100% / 26px 2px, linear-gradient(var(--c) 0 0) 100% 100% / 2px 26px;
+  background-repeat: no-repeat; }
+@media (prefers-reduced-motion: reduce) { .scope.hit::after { animation: none; } }
 .cards .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 /* ---- survival ---- */

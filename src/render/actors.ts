@@ -29,6 +29,14 @@ interface Pose {
 const MAX_PROJ = 256;
 const MAX_MINES = 32;
 
+/** Fills a bar from its left edge as seen on screen, whichever way the camera faces. */
+function fillBar(fill: THREE.Sprite, x: number, y: number, z: number, W: number, H: number, k: number) {
+  const w = Math.max(0.01, W * k);
+  fill.center.set(W / 2 / w, 0.5);
+  fill.position.set(x, y, z);
+  fill.scale.set(w, H, 1);
+}
+
 export class ActorView {
   readonly group = new THREE.Group();
   private state: GameState;
@@ -110,6 +118,12 @@ export class ActorView {
     return Math.max(1, this.terrain.heightAt(v.x, v.y));
   }
 
+  /** The model of a side's vehicle in the field. */
+  vehicleRoot(side: Side): THREE.Object3D | null {
+    const v = this.state.sides[side].vehicle;
+    return v ? this.commander[side][v.type].root : null;
+  }
+
   private unitBars = new Map<number, { bg: THREE.Sprite; fill: THREE.Sprite; mat: THREE.SpriteMaterial }>();
 
   /** Health bar over a unit (null hides and frees it). `big` widens it for the boss. */
@@ -133,8 +147,7 @@ export class ActorView {
     bar.bg.visible = bar.fill.visible = true;
     bar.bg.position.set(u.x, top, u.y);
     bar.bg.scale.set(W + 3, H + 3, 1);
-    bar.fill.position.set(u.x - W / 2, top, u.y);
-    bar.fill.scale.set(Math.max(0.01, W * k), H, 1);
+    fillBar(bar.fill, u.x, top, u.y, W, H, k);
     // Enemies red-to-yellow, helpers in our blue.
     bar.mat.color.set(u.side === 0 ? '#6f9bd4' : k > 0.5 ? '#ff7a3d' : '#ff3b1f');
   }
@@ -151,7 +164,6 @@ export class ActorView {
     const fill = new THREE.Sprite(mat);
     bg.renderOrder = 11;
     fill.renderOrder = 12;
-    fill.center.set(0, 0.5);
     bg.visible = fill.visible = false;
     this.group.add(bg, fill);
     return { bg, fill, mat };
@@ -168,9 +180,7 @@ export class ActorView {
     const top = y + 30;
     bar.bg.position.set(v.x, top, v.y);
     bar.bg.scale.set(W + 3, H + 3, 1);
-    // The fill's left edge sits on the bar's left edge in screen space (the camera looks north).
-    bar.fill.position.set(v.x - W / 2, top, v.y);
-    bar.fill.scale.set(Math.max(0.01, W * k), H, 1);
+    fillBar(bar.fill, v.x, top, v.y, W, H, k);
     bar.mat.color.set(k > 0.6 ? '#6fd36b' : k > 0.3 ? '#f0c24a' : '#ff4a2e');
   }
 

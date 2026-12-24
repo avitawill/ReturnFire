@@ -10,6 +10,8 @@ import { LOAD_STEPS } from './autodetail';
 import { FollowCamera } from './camera';
 import { Effects } from './effects';
 import { usePlainMaterials } from './build';
+import { POV_FAR, PovView, povSky } from './pov';
+import { sightPoint } from '../sim/systems/aim';
 import { SUN_DIR, skyEnvironment } from './env';
 import { PostPipeline, type PostView } from './post';
 import { ReticleView } from './reticle';
@@ -44,6 +46,8 @@ export interface ViewSpec {
   side: Side;
   /** Seconds since the laughing skull appeared in this view, or null. */
   skull?: number | null;
+  /** Look out from inside the vehicle. */
+  pov?: boolean;
   /** Viewport in CSS pixels, origin top-left. */
   x: number;
   y: number;
@@ -56,6 +60,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _r = new THREE.Vector3();
 const _u = new THREE.Vector3();
 const _t = new THREE.Vector3();
+const _f = new THREE.Vector3();
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -68,6 +74,12 @@ export class GameRenderer {
   reticles: ReticleView | null = null;
   private reticleSides: Side[] = [];
   readonly cameras: FollowCamera[] = [];
+  private seats: PovView[] = [];
+  private sky: THREE.Mesh;
+  private haze = new THREE.Color('#aebfc4');
+  private clear = new THREE.Color('#9db9c4');
+  /** Where each side's crosshair falls in its view (0..1 from the top left), in seat views. */
+  readonly sights: ({ x: number; y: number; locked: boolean } | null)[] = [null, null];
   private preset: QualityPreset;
   private post: PostPipeline | null = null;
   private envMap: THREE.WebGLRenderTarget | null = null;
@@ -104,6 +116,8 @@ export class GameRenderer {
       this.scene.environment = this.envMap.texture;
       this.scene.environmentIntensity = 0.75;
     }
+    this.sky = povSky(this.haze);
+    this.scene.add(this.sky);
     this.sun = new THREE.DirectionalLight(0xffdcae, 4.2);
     this.sun.castShadow = this.preset.shadows;
     this.sun.shadow.mapSize.set(this.preset.shadowMap, this.preset.shadowMap);
@@ -153,6 +167,8 @@ export class GameRenderer {
     const W = state.world.W * TILE;
     const H = state.world.H * TILE;
     this.cameras.length = 0;
+    this.seats = [new PovView(), new PovView()];
+    this.sights[0] = this.sights[1] = null;
     for (const side of [0, 1] as Side[]) {
       const sd = state.sides[side];
       this.cameras.push(new FollowCamera(sd.padX, sd.padY, W, H));
@@ -226,16 +242,24 @@ export class GameRenderer {
       cam.orbit = orbit;
       const veh = s.sides[v.side].vehicle;
       const target = veh ? { x: veh.x, y: veh.y, a: veh.a, fly: VEHICLES[veh.type].fly } : null;
-      const { tx, tz, D } = cam.update(dt, target, this.effects.shakeAt(cam.x, cam.y));
+      const shake = this.effects.shakeAt(cam.x, cam.y);
+      const { tx, tz, D } = cam.update(dt, target, shake);
+      const seat = this.seats[v.side];
+      seat.update(cam.camera, dt, !!v.pov && !orbit, veh, this.actors.vehicleRoot(v.side), shake, this.reducedMotion);
+      const k = seat.blend;
       const fog = this.scene.fog as THREE.Fog;
-      fog.near = D * 1.25;
-      fog.far = D * 3.4;
+      fog.near = lerp(D * 1.25, 420, k);
+      fog.far = lerp(D * 3.4, POV_FAR, k);
+      fog.color.lerpColors(this.clear, this.haze, k);
+      this.sky.visible = k > 0;
+      this.sky.position.copy(cam.camera.position);
       // Snap the shadow frustum to whole texels, or shadow edges crawl as the camera moves.
-      const ext = D * 0.98;
+      const ext = lerp(D * 0.98, 380, k);
       const texel = (ext * 2) / this.preset.shadowMap;
       _r.crossVectors(UP, SUN_DIR).normalize();
       _u.crossVectors(SUN_DIR, _r);
       _t.set(tx, 0, tz - 30);
+      if (k > 0) _t.lerp(seat.focus(cam.camera, _f, 270), k);
       const a = _t.dot(_r);
       const b = _t.dot(_u);
       _t.addScaledVector(_r, Math.round(a / texel) * texel - a).addScaledVector(_u, Math.round(b / texel) * texel - b);
@@ -253,7 +277,20 @@ export class GameRenderer {
       this.sun.target.position.copy(_t);
       this.sun.target.updateMatrixWorld();
       this.effects.setViewScale(cam.pixelScale(v.h) * this.renderer.getPixelRatio());
+      const marker = this.reticles?.marker(v.side);
+      const marked = marker?.visible ?? false;
+      if (marker && k > 0.5) marker.visible = false;
       drawView(v, this.scene, cam.camera, true);
+      if (marker) marker.visible = marked;
+      let sight: { x: number; y: number; locked: boolean } | null = null;
+      if (k === 1 && veh && v.pov && veh.sink === 0) {
+        const p = sightPoint(s, veh);
+        _f.set(p.x, p.h, p.y).project(cam.camera);
+        // Right underneath the vehicle counts as behind the eye: show it at the bottom.
+        const seen = _f.z < 1;
+        sight = { x: seen ? _f.x * 0.5 + 0.5 : 0.5, y: seen ? 0.5 - _f.y * 0.5 : 1, locked: p.locked };
+      }
+      this.sights[v.side] = sight;
     }
     this.post?.finish(this.renderer, done);
   }

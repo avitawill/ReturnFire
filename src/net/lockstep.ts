@@ -6,11 +6,13 @@
 //
 // No DOM here: the transport is a plain `send` function, so this runs in tests.
 
-import { deserialize, hashState, serialize, step, DT, idleIntent, type GameState, type Intent, type Side, type SimEvent } from '../sim';
+import { deserialize, hashState, serialize, step, DT, idleIntent, type GameState, type Gear, type Intent, type Side, type SimEvent } from '../sim';
 import { VEHICLE_TYPES, type VehicleType } from '../sim/tuning';
 
-/** Wire form of an intent: [x*100, y*100, fire, secondary, vehicle index or -1]. */
-export type WireIntent = [number, number, 0 | 1, 0 | 1, number];
+/** Wire form of an intent: [x*100, y*100, fire, secondary, vehicle index or -1, gear if any]. */
+export type WireIntent = [number, number, 0 | 1, 0 | 1, number, number?];
+
+const GEARS: Gear[] = ['forward', 'reverse', 'pivot'];
 
 export type NetMsg =
   | { k: 'in'; t: number; i: WireIntent }
@@ -19,8 +21,12 @@ export type NetMsg =
 
 export function toWire(it: Intent): WireIntent {
   // `| 0` also turns -0 into 0: JSON sends -0 as 0, and atan2 tells them apart.
-  const q = (v: number) => Math.round(Math.max(-1, Math.min(1, Number.isFinite(v) ? v : 0)) * 100) | 0;
-  return [q(it.move.x), q(it.move.y), it.fire ? 1 : 0, it.secondary ? 1 : 0, it.select ? VEHICLE_TYPES.indexOf(it.select) : -1];
+  // Steering from the seat needs finer headings than a stick pushed on the map.
+  const fine = it.gear ? 100 : 1;
+  const q = (v: number) => (Math.round(Math.max(-1, Math.min(1, Number.isFinite(v) ? v : 0)) * 100 * fine) | 0) / fine;
+  const w: WireIntent = [q(it.move.x), q(it.move.y), it.fire ? 1 : 0, it.secondary ? 1 : 0, it.select ? VEHICLE_TYPES.indexOf(it.select) : -1];
+  if (it.gear) w.push(GEARS.indexOf(it.gear));
+  return w;
 }
 
 export function fromWire(w: WireIntent): Intent {
@@ -30,6 +36,7 @@ export function fromWire(w: WireIntent): Intent {
     secondary: w[3] === 1,
     select: w[4] >= 0 ? (VEHICLE_TYPES[w[4]] as VehicleType) : null,
     buy: null,
+    ...(w[5] === undefined ? {} : { gear: GEARS[w[5]] }),
   };
 }
 

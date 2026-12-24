@@ -37,16 +37,18 @@ export function findEntity(s: GameState, id: number): Target | null {
 
 /**
  * Nearest hostile thing a vehicle's weapon should aim at: enemy vehicles and
- * units (air ones only if `air`), and enemy gun/AA sites.
+ * units (air ones only if `air`), and enemy gun/AA sites. With `ahead`, only what lies
+ * in front of that heading: from the seat, a gun turning to something behind is baffling.
  */
-export function nearestTarget(s: GameState, side: Side, x: number, y: number, range: number, air: boolean): Target | null {
+export function nearestTarget(s: GameState, side: Side, x: number, y: number, range: number, air: boolean, ahead?: number): Target | null {
+  const seen = (tx: number, ty: number) => ahead === undefined || Math.abs(adiff(Math.atan2(ty - y, tx - x), ahead)) < PLAYER.seatCone;
   let best: Target | null = null;
   let bd = range;
   const foe = otherSide(side);
   const fv = s.sides[foe].vehicle;
   if (fv && fv.sink === 0 && (air || !isFlying(fv))) {
     const d = dist(fv.x, fv.y, x, y);
-    if (d < bd) {
+    if (d < bd && seen(fv.x, fv.y)) {
       bd = d;
       best = { k: 'vehicle', e: fv };
     }
@@ -54,7 +56,7 @@ export function nearestTarget(s: GameState, side: Side, x: number, y: number, ra
   for (const u of s.units) {
     if (u.side !== foe || u.hp <= 0 || (unitFlies(u.kind) && !air)) continue;
     const d = dist(u.x, u.y, x, y);
-    if (d < bd) {
+    if (d < bd && seen(u.x, u.y)) {
       bd = d;
       best = { k: 'unit', e: u };
     }
@@ -62,7 +64,7 @@ export function nearestTarget(s: GameState, side: Side, x: number, y: number, ra
   for (const st of s.structs) {
     if (st.side !== foe || !st.alive || (st.kind !== 'turret' && st.kind !== 'aa')) continue;
     const d = dist(st.x, st.y, x, y);
-    if (d < bd) {
+    if (d < bd && seen(st.x, st.y)) {
       bd = d;
       best = { k: 'struct', e: st };
     }
@@ -145,11 +147,12 @@ function damageTarget(c: Ctx, t: Target, d: number) {
 
 // ---------------------------------------------------------------- vehicle weapons
 
-export function vehicleWeapons(c: Ctx, v: Vehicle, fire: boolean, secondary: boolean) {
+export function vehicleWeapons(c: Ctx, v: Vehicle, fire: boolean, secondary: boolean, seat = false) {
   const s = c.s;
   const dt = c.dt;
+  const ahead = seat ? v.a : undefined;
   if (v.type === 'tank') {
-    const tg = nearestTarget(s, v.side, v.x, v.y, PLAYER.tankAimRange, false);
+    const tg = nearestTarget(s, v.side, v.x, v.y, PLAYER.tankAimRange, false, ahead);
     const want = tg ? Math.atan2(tg.e.y - v.y, tg.e.x - v.x) : v.a;
     v.ta = turnToward(v.ta, want, PLAYER.tankTurretTurn * dt);
   } else v.ta = v.a;
@@ -190,7 +193,7 @@ export function vehicleWeapons(c: Ctx, v: Vehicle, fire: boolean, secondary: boo
       c.ev.push({ type: 'shot', side: v.side, weapon: 'shell', x: v.x + ca * (g.muzzle + 4), y: v.y + sa * (g.muzzle + 4), h: G + 15, a: v.ta, byVehicle: true });
     } else {
       const g = PLAYER.rocket;
-      const tg = nearestTarget(s, v.side, v.x, v.y, g.range, true);
+      const tg = nearestTarget(s, v.side, v.x, v.y, g.range, true, ahead);
       shoot(c, {
         side: v.side, kind: 'rocket', x: v.x + ca * g.muzzle, y: v.y + sa * g.muzzle, h0: G + 20,
         h1: tg ? targetHeight(tg) : G + 12, vx: 0, vy: 0, a: v.a, sp: g.speed, turn: g.turn,

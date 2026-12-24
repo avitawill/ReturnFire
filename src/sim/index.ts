@@ -38,7 +38,7 @@ export function step(state: GameState, intents: readonly [Intent, Intent], dt: n
     if (!v) continue;
     if (!moveVehicle(c, v, intents[side])) continue;
     if (v.sink > 0) continue;
-    vehicleWeapons(c, v, intents[side].fire, intents[side].secondary);
+    vehicleWeapons(c, v, intents[side].fire, intents[side].secondary, intents[side].gear !== undefined);
     if (state.sides[side].vehicle === v) vehicleRules(c, v);
     if (state.winner !== -1) return c.ev;
   }

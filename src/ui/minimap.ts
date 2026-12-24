@@ -22,6 +22,8 @@ export class Minimap {
   private dirty = true;
   private side: Side;
   private sx = 2;
+  /** Show which way the vehicle faces (for seat views, where up is not north). */
+  heading = false;
 
   constructor(side: Side) {
     this.side = side;
@@ -95,7 +97,25 @@ export class Minimap {
     const v = s.sides[me].vehicle;
     if (v) {
       c.fillStyle = v.carrying && blink ? '#f0c24a' : '#ffffff';
-      c.fillRect((v.x / TILE) * k - 2, (v.y / TILE) * k - 2, 5, 5);
+      const x = (v.x / TILE) * k;
+      const y = (v.y / TILE) * k;
+      if (this.heading) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(v.a);
+        c.globalAlpha = 0.3;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.arc(0, 0, 26, -0.5, 0.5);
+        c.fill();
+        c.globalAlpha = 1;
+        c.beginPath();
+        c.moveTo(7, 0);
+        c.lineTo(-4, -4.5);
+        c.lineTo(-4, 4.5);
+        c.fill();
+        c.restore();
+      } else c.fillRect(x - 2, y - 2, 5, 5);
     }
   }
 }
