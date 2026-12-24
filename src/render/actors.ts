@@ -61,7 +61,8 @@ export class ActorView {
     this.commander = { 0: mk(0), 1: mk(1) };
 
     const pg = new THREE.SphereGeometry(1, 8, 6);
-    this.proj = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: '#ffffff' }), MAX_PROJ);
+    this.proj = new THREE.InstancedMesh(pg, // Far above white, so tracers glow.
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.2, 3.2) }), MAX_PROJ);
     this.proj.frustumCulled = false;
     for (let i = 0; i < MAX_PROJ; i++) {
       this.proj.setMatrixAt(i, ZERO);
@@ -69,8 +70,8 @@ export class ActorView {
     }
     this.group.add(this.proj);
 
-    const mineGeo = new THREE.CylinderGeometry(5, 6, 3, 12);
-    this.mines = new THREE.InstancedMesh(mineGeo, new THREE.MeshLambertMaterial({ color: '#1d2224' }), MAX_MINES);
+    const mineGeo = new THREE.CylinderGeometry(4.6, 6, 3, 20);
+    this.mines = new THREE.InstancedMesh(mineGeo, new THREE.MeshStandardMaterial({ color: '#2a3033', roughness: 0.45, metalness: 0.6 }), MAX_MINES);
     this.mines.castShadow = true;
     this.mines.frustumCulled = false;
     for (let i = 0; i < MAX_MINES; i++) this.mines.setMatrixAt(i, ZERO);
@@ -248,13 +249,13 @@ export class ActorView {
         continue;
       }
       const b = P[i];
-      const k = b.kind === 'bullet' ? 1.5 : b.kind === 'rocket' ? 3.2 : 2.4;
-      const len = b.kind === 'shell' ? 1.6 : 3.5;
+      const k = b.kind === 'bullet' ? 0.75 : b.kind === 'rocket' ? 1.9 : 1.7;
+      const len = b.kind === 'shell' ? 2.6 : b.kind === 'bullet' ? 9 : 4;
       _e.set(0, -Math.atan2(b.vy, b.vx), 0);
       _q.setFromEuler(_e);
       _m.compose(_v.set(b.x, b.h, b.y), _q, _s.set(k * len, k, k));
       this.proj.setMatrixAt(i, _m);
-      this.proj.setColorAt(i, _c.set(b.byVehicle ? (b.kind === 'rocket' ? '#ece4cf' : b.kind === 'shell' ? '#fff3c9' : '#ffe9a6') : '#ff7a5c'));
+      this.proj.setColorAt(i, _c.set(b.byVehicle ? (b.kind === 'rocket' ? '#e8dcc0' : b.kind === 'shell' ? '#ffdc8a' : '#ffcf6a') : '#ff5a32'));
     }
     this.proj.instanceMatrix.needsUpdate = true;
     if (this.proj.instanceColor) this.proj.instanceColor.needsUpdate = true;

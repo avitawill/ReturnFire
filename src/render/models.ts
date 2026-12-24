@@ -6,12 +6,20 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Side } from '../sim/entities';
 import type { VehicleType } from '../sim/tuning';
 import { MATERIALS, ModelBuilder, mesh } from './build';
+import { applyFoliageShader } from './surface';
 import { PALETTES as DEF_PALETTES, type Palette } from './modeldefs';
 
 export type { Palette };
 export const PALETTES: Record<Side, Palette> = { 0: DEF_PALETTES['0'], 1: DEF_PALETTES['1'] };
 export type Variant = Side | 'wreck';
 export type VehicleModelKind = VehicleType | 'drone' | 'ptank' | 'boss';
+
+/** Leaves and grass need instancing for their wind shader, so they are not in MATERIALS. */
+export const FOLIAGE = {
+  tree: applyFoliageShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), false),
+  plainTree: applyFoliageShader(new THREE.MeshLambertMaterial({ vertexColors: true }), false),
+  grass: applyFoliageShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), true),
+};
 
 const templates = new Map<string, THREE.Object3D>();
 
@@ -22,7 +30,7 @@ export async function loadModels(url = `${import.meta.env.BASE_URL}models/models
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       const name = (Array.isArray(m.material) ? m.material[0] : m.material).name as keyof typeof MATERIALS;
-      m.material = MATERIALS[name] ?? MATERIALS.matte;
+      m.userData.kind = name;
       m.castShadow = name !== 'glass';
       m.receiveShadow = true;
     });
@@ -64,6 +72,11 @@ export function vehicleModel(kind: VehicleModelKind, variant: Variant): VehicleM
   const root = new THREE.Group();
   root.add(inner);
   root.rotation.order = 'YXZ';
+  // The template's materials are placeholders; the quality setting picks the real ones.
+  inner.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) m.material = MATERIALS[m.userData.kind as keyof typeof MATERIALS] ?? MATERIALS.matte;
+  });
   const find = (n: string) => part(inner, n);
   const rotor = find('rotor');
   if (rotor && kind === 'heli') {
@@ -90,14 +103,27 @@ export function structureGeometry(kind: 'tower' | 'bunker' | 'turret' | 'guard' 
 }
 
 export function treeGeometries(): THREE.BufferGeometry[] {
-  return ['tree.pine', 'tree.broadleaf'].map((id) => (part(template(id), 'base') as THREE.Mesh).geometry);
+  return ['tree.pine', 'tree.broadleaf', 'tree.palm'].map((id) => (part(template(id), 'base') as THREE.Mesh).geometry);
+}
+
+export function grassGeometry(): THREE.BufferGeometry {
+  return (part(template('grass'), 'base') as THREE.Mesh).geometry;
 }
 
 export function flagModel(colour: string): { root: THREE.Group; pennant: THREE.Object3D } {
   const root = new THREE.Group();
-  const pole = new ModelBuilder().cyl(0.9, 0.9, 28, 6, '#ece4cf', 0, 14, 0).sphere(1.6, '#f0c24a', 0, 28.5, 0).build();
+  const pole = new ModelBuilder({}, 'metal').cyl(0.6, 0.9, 28, 10, '#d8d2c4', 0, 14, 0).sphere(1.5, '#d8a840', 0, 28.5, 0).build();
   root.add(mesh(pole, MATERIALS.matte));
-  const pen = mesh(new ModelBuilder().box(15, 9, 0.8, colour, 7.5, 0, 0).build(), MATERIALS.matte);
+  // Cloth with a ripple baked in; it swings as a whole.
+  const cloth = new THREE.BoxGeometry(17, 10, 0.5, 14, 3, 1).translate(8.5, 0, 0);
+  const cp = cloth.attributes.position;
+  for (let i = 0; i < cp.count; i++) {
+    const x = cp.getX(i);
+    cp.setZ(i, cp.getZ(i) + Math.sin(x * 0.75) * x * 0.09);
+    cp.setY(i, cp.getY(i) - x * x * 0.006);
+  }
+  cloth.computeVertexNormals();
+  const pen = mesh(new ModelBuilder({}, 'cloth').add(cloth, colour, 0, 0, 0).build(), MATERIALS.matte);
   pen.position.set(0.5, 23, 0);
   root.add(pen);
   return { root, pennant: pen };

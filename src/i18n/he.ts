@@ -48,7 +48,7 @@ export const he = {
     title: 'הגדרות',
     quality: 'איכות גרפיקה',
     qualities: { low: 'נמוכה', medium: 'בינונית', high: 'גבוהה' } as Record<string, string>,
-    qualityNote: 'נמוכה מכבה צללים ותאורת פיצוצים.',
+    qualityNote: 'גבוהה: כל האפקטים. נמוכה: בלי צללים, דשא ואפקטים, למכשירים חלשים. אם המשחק איטי, הפרטים יורדים לבד.',
     volume: 'עוצמת קול',
     master: 'ראשי',
     music: 'מוזיקה',

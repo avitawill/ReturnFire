@@ -6,8 +6,10 @@ import { Tile, type GameState, type Side, type Structure } from '../sim/entities
 import type { SimEvent } from '../sim/events';
 import { TILE } from '../sim/tuning';
 import { MATERIALS, ModelBuilder, mesh } from './build';
-import { PALETTES, flagModel, structureGeometry, treeGeometries } from './models';
+import { FOLIAGE, PALETTES, flagModel, grassGeometry, structureGeometry, treeGeometries } from './models';
+import { windUniforms } from './surface';
 import { CHUNK, G, Terrain } from './terrain';
+import { SEA_FLOOR, Water, worldSpan } from './water';
 
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -52,49 +54,42 @@ interface Collapse {
 export class WorldView {
   readonly group = new THREE.Group();
   readonly terrain: Terrain;
-  readonly sea: THREE.Mesh;
-  private seaNormal: THREE.Texture;
-  /** Tree tiles per chunk, and the merged mesh drawing them. */
-  private treeChunks = new Map<number, { tiles: Set<number>; mesh: THREE.Mesh | null }>();
+  readonly sea: Water;
+  /** Tree tiles per chunk, and the instanced meshes drawing them (one per species). */
+  private treeChunks = new Map<number, { tiles: Set<number>; meshes: THREE.InstancedMesh[] }>();
   private slots = new Map<number, StructSlot>();
   /** Destroyed structures: their slot and rubble, so they can be rebuilt. */
   private dead = new Map<number, { slot: StructSlot; rubble: THREE.Mesh }>();
   private collapsing: Collapse[] = [];
   private state: GameState;
+  private plain: boolean;
   /** Fallen-flag markers on destroyed towers etc. are owned by ActorView; this is static. */
   readonly homeFlags: THREE.Object3D[] = [];
 
-  constructor(state: GameState, scatter = true) {
+  /** `density` 0..1 scales grass and scenery; 0 leaves only what matters to play. */
+  constructor(state: GameState, density = 1, plain = false) {
     this.state = state;
+    this.plain = plain;
     const w = state.world;
     const flat = new Uint8Array(w.W * w.H);
     for (let i = 0; i < flat.length; i++) flat[i] = w.block[i] ? 1 : 0;
-    this.terrain = new Terrain(w, flat);
+    this.terrain = new Terrain(w, flat, plain);
     this.group.add(this.terrain.group);
 
     // Sea: translucent animated plane over the sloping seabed, plus a far floor.
-    const span = Math.max(w.W, w.H) * TILE * 6;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(span, span), new THREE.MeshBasicMaterial({ color: '#0d3a43' }));
+    const span = worldSpan(w.W, w.H);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(span, span), new THREE.MeshBasicMaterial({ color: SEA_FLOOR }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set((w.W * TILE) / 2, -16, (w.H * TILE) / 2);
     this.group.add(floor);
-    this.seaNormal = makeWaveNormalMap();
-    this.seaNormal.repeat.set(span / 150, span / 150);
-    this.sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(span, span),
-      new THREE.MeshPhongMaterial({
-        color: '#185e70', transparent: true, opacity: 0.8, shininess: 70, specular: new THREE.Color('#2f5961'),
-        normalMap: this.seaNormal, normalScale: new THREE.Vector2(0.3, 0.3), depthWrite: false,
-      }),
-    );
-    this.sea.rotation.x = -Math.PI / 2;
-    this.sea.position.set((w.W * TILE) / 2, 0, (w.H * TILE) / 2);
-    this.sea.renderOrder = 1;
-    this.sea.receiveShadow = true;
-    this.group.add(this.sea);
+    this.sea = new Water(this.terrain, w.W * TILE, w.H * TILE, plain);
+    this.group.add(this.sea.mesh);
 
     this.buildTreesAndBridges();
-    if (scatter) this.buildScatter();
+    if (density > 0) {
+      this.buildScatter();
+      this.buildGrass(density);
+    }
     this.buildStructures();
     this.buildPads();
   }
@@ -112,7 +107,7 @@ export class WorldView {
       const z = (ty + 0.5) * TILE;
       if (tiles[i] === Tile.Tree) {
         const ck = this.chunkOf(tx, ty);
-        if (!this.treeChunks.has(ck)) this.treeChunks.set(ck, { tiles: new Set(), mesh: null });
+        if (!this.treeChunks.has(ck)) this.treeChunks.set(ck, { tiles: new Set(), meshes: [] });
         this.treeChunks.get(ck)!.tiles.add(i);
       }
       if (tiles[i] === Tile.Bridge) {
@@ -125,20 +120,41 @@ export class WorldView {
       }
     }
     for (const ck of this.treeChunks.keys()) this.rebuildTrees(ck);
-    const white = () => new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const deckM = instanced(new THREE.BoxGeometry(TILE, 3, TILE), white(), deck);
-    for (let k = 0; k < deck.length; k++) deckM.setColorAt(k, _c.set(k % 2 ? '#8f6e47' : '#80613d'));
-    this.group.add(deckM);
-    this.group.add(instanced(new THREE.BoxGeometry(TILE, 2, 2), new THREE.MeshLambertMaterial({ color: '#5d452b' }), rail));
-    this.group.add(instanced(new THREE.CylinderGeometry(3, 3, 18, 8), new THREE.MeshLambertMaterial({ color: '#5d452b' }), pile, false));
+    const N = { plank: 'cloth' as const };
+    const PLANK = '#8a6a45';
+    const deckG = new ModelBuilder({}, N.plank);
+    for (let k = 0; k < 6; k++) deckG.box(TILE - 0.4, 1.6, 5, ['#8d6d48', '#7d5f3d', '#96764f'][k % 3], 0, 0.6 + (k % 2) * 0.15, -13.3 + k * 5.33);
+    for (const o of [-11, 11]) deckG.box(TILE, 2.4, 2.6, '#5a4329', 0, -1.4, o);
+    const railG = new ModelBuilder({}, N.plank);
+    railG.box(TILE, 1.4, 1.2, PLANK, 0, 3.4, 0).box(TILE, 1, 1, '#6f5334', 0, 0.6, 0);
+    for (const o of [-10.5, 0, 10.5]) railG.box(1.8, 8, 1.8, '#5f472c', o, 0.6, 0);
+    const pileG = new ModelBuilder({}, N.plank);
+    for (const x of [-11, 11]) for (const z of [-11, 11]) pileG.cyl(1.8, 2.2, 18, 10, '#4d3a25', x, 0, z);
+    pileG.box(26, 1.6, 1.6, '#4d3a25', 0, 5, -11).box(26, 1.6, 1.6, '#4d3a25', 0, 5, 11);
+    this.group.add(instanced(deckG.build(), MATERIALS.matte, deck));
+    this.group.add(instanced(railG.build(), MATERIALS.matte, rail));
+    this.group.add(instanced(pileG.build(), MATERIALS.matte, pile));
   }
 
-  /** Decorative rocks on beaches and grass tufts inland (no gameplay effect). */
+  /** Boulders and pebbles on beaches, stones and flowers inland (no gameplay effect). */
   private buildScatter() {
     const { W, H, tiles, block } = this.state.world;
-    const b = new ModelBuilder();
-    const rock = new THREE.DodecahedronGeometry(1, 0);
-    const tuft = new THREE.ConeGeometry(1, 1, 4);
+    const b = new ModelBuilder({}, 'concrete');
+    // Rounded, lumpy rocks: a displaced icosphere.
+    const rocks = [1, 2, 3].map((seed) => {
+      const g = new THREE.IcosahedronGeometry(1, 1);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        _v.fromBufferAttribute(p, i);
+        const k = 0.86 + 0.16 * Math.sin(_v.x * 3.1 + seed * 2) * Math.cos(_v.z * 2.7 - seed) + 0.1 * Math.sin(_v.y * 5 + _v.x * 4 + seed);
+        p.setXYZ(i, _v.x * k, _v.y * k, _v.z * k);
+      }
+      // Smooth: the displaced unit sphere's own directions are close enough to normals.
+      g.setAttribute('normal', g.attributes.position.clone());
+      g.normalizeNormals();
+      return g;
+    });
+    const petal = new THREE.OctahedronGeometry(1, 0);
     for (let ty = 1; ty < H - 1; ty++)
       for (let tx = 1; tx < W - 1; tx++) {
         const i = ty * W + tx;
@@ -148,60 +164,135 @@ export class WorldView {
         const x = (tx + 0.2 + hash2(ty, tx * 3.1) * 0.6) * TILE;
         const z = (ty + 0.2 + hash2(tx * 5.7, ty) * 0.6) * TILE;
         const gy = this.terrain.heightAt(x, z);
-        if (t === Tile.Sand && n < 0.16) {
-          const s = 4 + n * 26;
-          b.add(rock.clone(), n < 0.08 ? '#8a8576' : '#9c9585', x, gy + s * 0.25, z, { sx: s, sy: s * 0.6, sz: s * 0.8, ry: n * 40, rx: n * 9 });
-        } else if (t === Tile.Grass && n < 0.3) {
+        if (t === Tile.Sand && n < 0.2) {
+          // A boulder with a couple of smaller companions.
           for (let k = 0; k < 3; k++) {
-            const ox = (hash2(tx + k, ty * 7) - 0.5) * 14;
-            const oz = (hash2(ty + k, tx * 7) - 0.5) * 14;
-            b.add(tuft.clone(), k % 2 ? '#5f8a35' : '#76993f', x + ox, gy + 2.2, z + oz, { sx: 3.2, sy: 5 + k * 1.5, sz: 3.2, ry: k + n * 10 });
+            const s = (3.5 + n * 24) * (k ? 0.3 + 0.15 * k : 1);
+            const ox = k ? Math.cos(n * 90 + k * 2) * (5 + n * 22) : 0;
+            const oz = k ? Math.sin(n * 90 + k * 2) * (5 + n * 22) : 0;
+            b.add(rocks[(tx + k) % 3].clone(), ['#8f897a', '#a39c8a', '#7c776b'][(ty + k) % 3], x + ox, gy + s * 0.18, z + oz, { sx: s, sy: s * 0.7, sz: s * 0.85, ry: n * 40 + k });
+          }
+        } else if (t === Tile.Grass && n < 0.07) {
+          const s = 1.6 + n * 40;
+          b.add(rocks[tx % 3].clone(), '#8b887c', x, gy + s * 0.15, z, { sx: s, sy: s * 0.65, sz: s * 0.9, ry: n * 60 });
+        } else if (t === Tile.Grass && n > 0.86) {
+          // A patch of wild flowers.
+          const c = ['#e8d9d0', '#e3b93c', '#c8503a', '#9c7fc4'][Math.floor(n * 1000) % 4];
+          for (let k = 0; k < 7; k++) {
+            const a = k * 2.4 + n * 50;
+            const d = 2 + k * 1.5;
+            const px = x + Math.cos(a) * d;
+            const pz = z + Math.sin(a) * d;
+            b.add(petal.clone(), c, px, this.terrain.heightAt(px, pz) + 4.6 + (k % 3), pz, { sx: 0.95, sy: 0.6, sz: 0.95, ry: k, s: 'foliage' });
           }
         }
       }
     if (b.empty) return;
-    const m = mesh(b.build(), MATERIALS.matte, false);
-    m.receiveShadow = true;
+    const m = mesh(b.build(), MATERIALS.matte);
     this.group.add(m);
+  }
+
+  private grass: { mesh: THREE.InstancedMesh; full: number }[] = [];
+
+  /** Shows a share (0..1) of the planted grass. */
+  setGrass(share: number) {
+    for (const g of this.grass) {
+      g.mesh.count = Math.round(g.full * share);
+      g.mesh.visible = g.mesh.count > 0;
+    }
+  }
+
+  /** Instanced grass, culled per chunk; it sways and parts around vehicles. */
+  private buildGrass(density: number) {
+    const { W, H, tiles, block } = this.state.world;
+    const geo = grassGeometry();
+    const per = Math.round(15 * density);
+    const m = new THREE.Matrix4();
+    const lush = new THREE.Color('#7f9a3a');
+    const dry = new THREE.Color('#b5a558');
+    const S = CHUNK / 2;
+    for (let cy = 0; cy < H; cy += S)
+      for (let cx = 0; cx < W; cx += S) {
+        const mats: THREE.Matrix4[] = [];
+        const cols: THREE.Color[] = [];
+        for (let ty = cy; ty < Math.min(H, cy + S); ty++)
+          for (let tx = cx; tx < Math.min(W, cx + S); tx++) {
+            const i = ty * W + tx;
+            if ((tiles[i] !== Tile.Grass && tiles[i] !== Tile.Tree) || block[i]) continue;
+            // Meadows and thin patches.
+            const lushness = 0.5 + 0.5 * Math.sin(tx * 0.45 + Math.sin(ty * 0.37) * 2) * Math.cos(ty * 0.31);
+            const n = Math.round(per * (0.35 + 0.65 * lushness));
+            for (let k = 0; k < n; k++) {
+              const x = (tx + hash2(i + k * 7.13, k)) * TILE;
+              const z = (ty + hash2(k * 3.7, i + k)) * TILE;
+              const h = hash2(x, z);
+              if (this.terrain.grassAt(x, z) < 0.45 + h * 0.4) continue;
+              const s = 0.65 + h * 0.55 + lushness * 0.25;
+              mats.push(m.compose(_v.set(x, this.terrain.heightAt(x, z) - 0.2, z), _q.setFromAxisAngle(UP, h * 40), _s.set(s * 1.15, s, s * 1.15)).clone());
+              cols.push(lush.clone().lerp(dry, Math.min(1, hash2(tx, ty) * 0.35 + h * 0.45)).multiplyScalar(0.85 + h * 0.3));
+            }
+          }
+        if (!mats.length) continue;
+        // Shuffled, so showing only some of them thins the grass evenly.
+        const order = mats.map((_, k) => k).sort((a, b) => hash2(a, 3) - hash2(b, 3));
+        const im = instanced(geo, FOLIAGE.grass, order.map((k) => mats[k]));
+        im.castShadow = false;
+        order.forEach((o, k) => im.setColorAt(k, cols[o]));
+        this.group.add(im);
+        this.grass.push({ mesh: im, full: mats.length });
+      }
   }
 
   private chunkOf(tx: number, ty: number) {
     return Math.floor(ty / CHUNK) * 1000 + Math.floor(tx / CHUNK);
   }
 
-  /** (Re)build the merged tree mesh of one chunk. */
+  /** (Re)build the trees of one chunk. */
   private rebuildTrees(ck: number) {
     const ch = this.treeChunks.get(ck);
     if (!ch) return;
-    if (ch.mesh) {
-      this.group.remove(ch.mesh);
-      ch.mesh.geometry.dispose();
-      ch.mesh = null;
+    for (const m of ch.meshes) {
+      this.group.remove(m);
+      m.dispose();
     }
-    if (!ch.tiles.size) return;
-    const W = this.state.world.W;
-    const b = new ModelBuilder();
-    const tg = treeGeometries();
+    ch.meshes = [];
+    const { W, H, tiles } = this.state.world;
+    const species: THREE.Matrix4[][] = [[], [], []];
+    const beach = (tx: number, ty: number) => {
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const x = tx + dx;
+          const y = ty + dy;
+          if (x >= 0 && y >= 0 && x < W && y < H && tiles[y * W + x] === Tile.Sand) return true;
+        }
+      return false;
+    };
     for (const i of ch.tiles) {
       const tx = i % W;
       const ty = Math.floor(i / W);
       const n = hash2(tx, ty);
-      const sc = 0.75 + n * 0.6;
+      const sc = 0.8 + n * 0.5;
       const x = (tx + 0.5) * TILE + (n - 0.5) * 9;
       const z = (ty + 0.5) * TILE + (hash2(ty, tx) - 0.5) * 9;
       const gy = this.terrain.heightAt(x, z) - 0.5;
-      // Pines dominate; roughly one tree in four is broadleaf.
-      const g = tg[hash2(tx * 3.1, ty * 1.7) < 0.27 ? 1 : 0];
-      b.add(g.clone(), null, x, gy, z, { sx: sc, sy: sc * (0.9 + n * 0.25), sz: sc, ry: n * 6 });
+      // Palms by the beach; inland pines dominate, with some broadleaf trees.
+      const kind = beach(tx, ty) ? 2 : hash2(tx * 3.1, ty * 1.7) < 0.38 ? 1 : 0;
+      species[kind].push(compose(x, gy, z, sc, sc * (0.9 + n * 0.25), sc, n * 6));
     }
-    ch.mesh = mesh(b.build(), MATERIALS.matte);
-    this.group.add(ch.mesh);
+    const geos = treeGeometries();
+    species.forEach((list, k) => {
+      if (!list.length) return;
+      const m = instanced(geos[k], this.plain ? FOLIAGE.plainTree : FOLIAGE.tree, list);
+      this.group.add(m);
+      ch.meshes.push(m);
+    });
   }
 
   private buildStructures() {
     const groups = new Map<string, Structure[]>();
     for (const st of this.state.structs) {
-      const k = st.kind + st.side;
+      // Split by region so off-screen buildings are culled.
+      const k = `${st.kind}${st.side}:${Math.floor(st.x / 480)}:${Math.floor(st.y / 480)}`;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k)!.push(st);
     }
@@ -209,7 +300,7 @@ export class WorldView {
       const { kind, side } = list[0];
       const geo = structureGeometry(kind, side);
       const mats = list.map((st) => compose(st.x, G, st.y));
-      const mat = kind === 'wall' ? new THREE.MeshLambertMaterial({ vertexColors: true }) : MATERIALS.matte;
+      const mat = MATERIALS.matte;
       const base = instanced(geo.base, mat, mats);
       this.group.add(base);
       let head: THREE.InstancedMesh | undefined;
@@ -218,7 +309,7 @@ export class WorldView {
         this.group.add(head);
       }
       list.forEach((st, index) => {
-        base.setColorAt(index, _c.set(kind === 'wall' ? (index % 2 ? '#e6e6e6' : '#ffffff') : '#ffffff'));
+        base.setColorAt(index, _c.set(kind === 'wall' ? ['#ffffff', '#ece8df', '#dfe2e2'][index % 3] : '#ffffff'));
         const slot = { base, head, index, headY: geo.headY ?? 10 };
         if (!st.alive) {
           // Already destroyed (scene rebuilt mid-match), or never built (survival's empty east base).
@@ -237,7 +328,7 @@ export class WorldView {
     for (const side of [0, 1] as Side[]) {
       const sd = this.state.sides[side];
       const p = PALETTES[side];
-      const b = new ModelBuilder();
+      const b = new ModelBuilder({}, 'concrete');
       for (const dz of [-28, 28]) b.box(58, 1.2, 2, p.l, 0, 0, dz);
       for (const dx of [-28, 28]) b.box(2, 1.2, 58, p.l, dx, 0, 0);
       b.box(30, 0.6, 4, p.l, 0, 0, 0);
@@ -256,6 +347,13 @@ export class WorldView {
   /** Per-frame animation of turret heads, sea, collapses. */
   update(dt: number, time: number) {
     this.terrain.uniforms.uTime.value = time;
+    windUniforms.uTime.value = time;
+    this.sea.update(time);
+    // Grass parts around ground vehicles and flattens under rotor wash.
+    [0, 1].forEach((side) => {
+      const v = this.state.sides[side as Side].vehicle;
+      windUniforms.uPush.value[side].set(v?.x ?? 0, v?.y ?? 0, v ? 24 : 0.01);
+    });
     for (const st of this.state.structs) {
       if (!st.alive) continue;
       const slot = this.slots.get(st.id);
@@ -265,8 +363,6 @@ export class WorldView {
       slot.head.setMatrixAt(slot.index, _m);
       slot.head.instanceMatrix.needsUpdate = true;
     }
-    this.seaNormal.offset.x = (time * 0.012) % 1;
-    this.seaNormal.offset.y = (time * 0.007) % 1;
     for (let i = this.collapsing.length - 1; i >= 0; i--) {
       const c = this.collapsing[i];
       c.t += dt;
@@ -338,8 +434,8 @@ export class WorldView {
   }
 
   private addRubble(st: Structure): THREE.Mesh {
-    const b = new ModelBuilder();
-    const n = st.w * st.h * 6;
+    const b = new ModelBuilder({}, 'concrete');
+    const n = st.w * st.h * 9;
     let seed = st.id * 9301;
     const rnd = () => {
       seed = (seed * 16807) % 2147483647;
@@ -347,44 +443,15 @@ export class WorldView {
     };
     for (let k = 0; k < n; k++) {
       const a = 3 + rnd() * 8;
-      b.box(a, 2 + rnd() * 5, 3 + rnd() * 7, k % 2 ? '#7d7a70' : '#4b4a44',
+      b.box(a, 2 + rnd() * 5, 3 + rnd() * 7, ['#8d8a7e', '#5b5952', '#3a3733', '#746f62'][k % 4],
         (rnd() - 0.5) * st.w * TILE * 0.85, G + 1 + rnd() * 2, (rnd() - 0.5) * st.h * TILE * 0.85,
         { rx: rnd(), ry: rnd() * 3, rz: rnd() * 0.6 });
     }
+    // Bent reinforcement bars.
+    for (let k = 0; k < st.w * st.h * 2; k++) b.cyl(0.25, 0.25, 10, 5, '#4a3626', (rnd() - 0.5) * st.w * TILE * 0.7, G + 4, (rnd() - 0.5) * st.h * TILE * 0.7, 'y', { rx: rnd() * 2 - 1, rz: rnd() * 2 - 1, s: 'metal' });
     const m = mesh(b.build());
     m.position.set(st.x, 0, st.y);
     this.group.add(m);
     return m;
   }
-}
-
-/** Tileable wave normal map (sum of sines), generated at load. */
-function makeWaveNormalMap(): THREE.Texture {
-  const S = 128;
-  const data = new Uint8Array(S * S * 4);
-  const waves = [[1, 2, 0.9, 0], [3, -1, 0.6, 1], [-2, 4, 0.4, 2], [5, 3, 0.3, 4], [-6, 2, 0.2, 3]];
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      let dx = 0;
-      let dy = 0;
-      for (const w of waves) {
-        const c = Math.cos((6.2832 * (w[0] * x + w[1] * y)) / S + w[3]) * w[2];
-        dx += c * w[0];
-        dy += c * w[1];
-      }
-      const l = Math.hypot(dx * 0.35, dy * 0.35, 1);
-      const k = (y * S + x) * 4;
-      data[k] = (-dx * 0.35 / l * 0.5 + 0.5) * 255;
-      data[k + 1] = (-dy * 0.35 / l * 0.5 + 0.5) * 255;
-      data[k + 2] = (1 / l * 0.5 + 0.5) * 255;
-      data[k + 3] = 255;
-    }
-  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  return t;
 }

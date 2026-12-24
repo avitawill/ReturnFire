@@ -4,7 +4,7 @@ import { boot, driveWaypoints, vehicle } from './helpers';
 const BRIDGE = 4;
 
 test('keyboard drives the tank from the pad across the first bridge', async ({ page }) => {
-  await boot(page, '?seed=7');
+  await boot(page, '?seed=7&quality=low');
   await page.click('[data-vehicle=tank]');
   await expect.poll(async () => (await vehicle(page))?.type).toBe('tank');
 

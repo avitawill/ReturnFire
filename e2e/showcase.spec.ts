@@ -16,7 +16,7 @@ test('each vehicle model on open ground', async ({ page }, info) => {
 });
 
 test('a flag tower collapses', async ({ page }, info) => {
-  await boot(page, '?seed=7');
+  await boot(page, '?seed=7&quality=low');
   await page.click('[data-vehicle=jeep]');
   await expect.poll(async () => (await vehicle(page))?.type).toBe('jeep');
   // Park the jeep in the gap between an enemy tower and its wall ring, facing it.
@@ -37,7 +37,7 @@ test('a flag tower collapses', async ({ page }, info) => {
 });
 
 test('music follows the vehicle, stops at the bunker, and one control mutes everything', async ({ page }) => {
-  await boot(page, '?seed=7');
+  await boot(page, '?seed=7&quality=low');
   await page.click('[data-vehicle=heli]');
   const music = () => page.evaluate(() => (window as any).__mivtza.audio.musicState()[0]);
   await expect.poll(music).toBe('heli');

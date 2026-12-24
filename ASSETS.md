@@ -5,7 +5,7 @@ Every file shipped in `public/` and `src/assets/` is listed here with its source
 
 | File | What | Source | Licence |
 |---|---|---|---|
-| `public/models/models.glb` | All vehicle, structure and tree models (28 low-poly models, vertex-coloured) | Original, generated procedurally by `npm run models` from `src/render/modeldefs.ts` | CC0 (made for this project) |
+| `public/models/models.glb` | All vehicle, structure and tree models (34 models, vertex-coloured with baked shading) | Original, generated procedurally by `npm run models` from `src/render/modeldefs.ts` | CC0 (made for this project) |
 | `public/audio/valkyries.mp3` | Helicopter theme: Wagner, *Ride of the Valkyries*; American Symphony Orchestra, Edison Records Diamond Disc 80638-R, 1921 | [Wikimedia Commons: Richard Wagner - Ride of the Valkyries.ogg](https://commons.wikimedia.org/wiki/File:Richard_Wagner_-_Ride_of_the_Valkyries.ogg) (from the US National Park Service, Thomas Edison NHP) | Public domain (composition: Wagner d. 1883; recording: pre-1923 US sound recording, `PD-Edison Records`) |
 | `public/audio/bumblebee.mp3` | Jeep theme: Rimsky-Korsakov, *Flight of the Bumblebee*; US Air Force Band of the Rockies Concert Band, arr. Gary Poffenbarger, 2007 | [Wikimedia Commons: Flight of the Bumblebee - Concert Band - United States Air Force Band of the Rockies.mp3](https://commons.wikimedia.org/wiki/File:Flight_of_the_Bumblebee_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3) | Public domain (composition: d. 1908; arrangement, performance and recording: US federal government work, `PD-USGov-Military-Air Force`) |
 | `public/icons/icon.svg` | App icon (vector source) | Original, drawn for this project | CC0 (made for this project) |

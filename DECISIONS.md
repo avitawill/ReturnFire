@@ -324,3 +324,36 @@ CTF single player it pauses), otherwise choosing a vehicle would be a free time-
 
 Particle sprites are now capped at a quarter of the view: a smoke puff right in front of the camera
 could otherwise black out the screen (seen after an Armageddon near the helicopter).
+
+## Graphics overhaul
+
+Replaces the milestone 2 and 3 look; the presets described there are superseded by the table below.
+The simulation is untouched, so matches, replays and online play behave exactly as before. No new
+dependencies and no downloaded art: every texture is generated at startup.
+
+- **Models** (`modeldefs.ts`) were rebuilt with bevelled edges, tracks, wheels, bricks and sandbags.
+  `scripts/bake.ts` ray-casts ambient occlusion and dust into the vertex colours when `npm run models`
+  runs. The alpha channel says what a vertex is made of (paint, metal, stone, cloth...), so one shader
+  (`surface.ts`) draws everything without texture files.
+- **Ground and sea** (`terrain.ts`, `water.ts`) blend grass, sand, dirt and paving with ragged edges;
+  the sea reads the real seabed height for its colour, surf and caustics.
+- **Frame** (`post.ts`): HDR with antialiasing, contact shadows, bloom, tone mapping and colour grade.
+- **The skull** is sculpted from merged ellipsoids, once, shortly after loading.
+
+| Preset | Shadows | Pixel ratio | Contact shadows | Grass and flowers |
+|---|---|---|---|---|
+| high (desktop default) | 4096 | up to 2 | yes | full |
+| medium (touch default) | 2048 | up to 1.5 | no | 45 % |
+| low | none | 1 | no | none |
+
+Low also skips the HDR frame and uses plain shading (`PLAIN` in the shaders), with simpler lights.
+
+**Automatic detail.** Because no GPU is available here, real frame rates are unknown. `autodetail.ts`
+therefore watches the frame rate and sheds resolution, contact shadows and grass one step at a time
+when it stays under 48 fps. If two steps do not help (a display capped at 30 Hz), it gives them back.
+It is off when `?quality=` is in the URL, so tests and screenshots are repeatable.
+
+**Cost.** On high about 150 draw calls and 0.75 to 1 million triangles including shadows. In software
+rendering, low runs at about 8 fps against 13 before the overhaul, mostly from the more detailed models.
+The driving, tower and music browser tests now run on low, since software rendering manages under
+1 fps on high; the visual test still covers the default presets (high on desktop, medium on mobile).

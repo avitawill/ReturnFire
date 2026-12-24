@@ -6,8 +6,12 @@ import type { GameState, Side } from '../sim/entities';
 import type { SimEvent } from '../sim/events';
 import { TILE, VEHICLES } from '../sim/tuning';
 import { ActorView } from './actors';
+import { LOAD_STEPS } from './autodetail';
 import { FollowCamera } from './camera';
 import { Effects } from './effects';
+import { usePlainMaterials } from './build';
+import { SUN_DIR, skyEnvironment } from './env';
+import { PostPipeline, type PostView } from './post';
 import { ReticleView } from './reticle';
 import { SkullScene } from './skull';
 import { WorldView } from './worldview';
@@ -17,17 +21,22 @@ export type Quality = 'low' | 'medium' | 'high';
 interface QualityPreset {
   shadows: boolean;
   shadowMap: number;
-  soft: boolean;
   maxDpr: number;
   flashes: boolean;
+  /** Particle budget. */
   density: number;
-  antialias: boolean;
+  /** Grass and scenery. */
+  scenery: number;
+  /** HDR pipeline: MSAA samples, or 0 to draw straight to the canvas. */
+  samples: number;
+  /** Screen-space contact shadows. */
+  ao: boolean;
 }
 
 export const QUALITY: Record<Quality, QualityPreset> = {
-  high: { shadows: true, shadowMap: 2048, soft: true, maxDpr: 2, flashes: true, density: 1, antialias: true },
-  medium: { shadows: true, shadowMap: 1024, soft: false, maxDpr: 1.5, flashes: true, density: 0.8, antialias: true },
-  low: { shadows: false, shadowMap: 512, soft: false, maxDpr: 1, flashes: false, density: 0.5, antialias: false },
+  high: { shadows: true, shadowMap: 4096, maxDpr: 2, flashes: true, density: 1, scenery: 1, samples: 4, ao: true },
+  medium: { shadows: true, shadowMap: 2048, maxDpr: 1.5, flashes: true, density: 0.8, scenery: 0.45, samples: 4, ao: false },
+  low: { shadows: false, shadowMap: 512, maxDpr: 1, flashes: false, density: 0.5, scenery: 0, samples: 0, ao: false },
 };
 
 export interface ViewSpec {
@@ -42,6 +51,12 @@ export interface ViewSpec {
   h: number;
 }
 
+const EXPOSURE = 0.85;
+const UP = new THREE.Vector3(0, 1, 0);
+const _r = new THREE.Vector3();
+const _u = new THREE.Vector3();
+const _t = new THREE.Vector3();
+
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -54,6 +69,8 @@ export class GameRenderer {
   private reticleSides: Side[] = [];
   readonly cameras: FollowCamera[] = [];
   private preset: QualityPreset;
+  private post: PostPipeline | null = null;
+  private envMap: THREE.WebGLRenderTarget | null = null;
   private reducedMotion: boolean;
   quality: Quality;
   private skullScene: SkullScene | null = null;
@@ -62,27 +79,57 @@ export class GameRenderer {
     this.quality = quality;
     this.preset = QUALITY[quality];
     this.reducedMotion = reducedMotion;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setScissorTest(true);
     this.renderer.shadowMap.enabled = this.preset.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    // Filmic response: brighter highlights roll off instead of clipping (explosions, sand).
+    // Filmic response: bright highlights roll off instead of clipping (explosions, sand).
+    // With the HDR pipeline on, three skips this and the final pass does the same.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
-    const sky = new THREE.Color('#8fbcc6');
+    this.renderer.toneMappingExposure = EXPOSURE;
+    if (this.preset.samples) {
+      this.post = new PostPipeline(this.preset.samples, this.preset.ao);
+      this.post.exposure = EXPOSURE;
+    }
+    const sky = new THREE.Color('#9db9c4');
     this.scene.background = sky;
     this.scene.fog = new THREE.Fog(sky, 600, 2000);
-    this.scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x5d5a3e, 1.7));
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.25));
-    // Warm, low-ish afternoon sun for long readable shadows.
-    this.sun = new THREE.DirectionalLight(0xffe2b8, 3.1);
+    // Sky light comes from the environment map; the sun is warm and lowish for long shadows.
+    // Slow devices get a plain two-colour sky light instead.
+    usePlainMaterials(quality === 'low');
+    if (quality === 'low') this.scene.add(new THREE.HemisphereLight(0xc4dcf2, 0x6b6a48, 1.9));
+    else {
+      this.envMap = skyEnvironment(this.renderer);
+      this.scene.environment = this.envMap.texture;
+      this.scene.environmentIntensity = 0.75;
+    }
+    this.sun = new THREE.DirectionalLight(0xffdcae, 4.2);
     this.sun.castShadow = this.preset.shadows;
     this.sun.shadow.mapSize.set(this.preset.shadowMap, this.preset.shadowMap);
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 1.2;
-    if (this.preset.soft) this.sun.shadow.radius = 2;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.7;
+    this.sun.shadow.radius = 1.6;
     this.scene.add(this.sun, this.sun.target);
+  }
+
+  /** Current load step (0 = the preset's full detail). */
+  private load = 0;
+  private css = { w: 0, h: 0 };
+
+  /** Sheds or restores detail (see autodetail.ts). */
+  setLoad(level: number) {
+    if (level === this.load) return;
+    this.load = level;
+    const l = LOAD_STEPS[level];
+    if (this.post) this.post.aoOn = l.ao;
+    this.world?.setGrass(l.grass);
+    if (this.css.w) this.resize(this.css.w, this.css.h);
+  }
+
+  /** Sculpts the skull ahead of time, so its first laugh does not stutter. */
+  prepareSkull() {
+    this.skullScene ??= new SkullScene();
   }
 
   /** (Re)build the scene for a new game. */
@@ -91,7 +138,8 @@ export class GameRenderer {
     if (this.actors) this.scene.remove(this.actors.group);
     if (this.effects) this.scene.remove(this.effects.group);
     this.state = state;
-    this.world = new WorldView(state, this.quality !== 'low');
+    this.world = new WorldView(state, this.preset.scenery, this.quality === 'low');
+    this.world.setGrass(LOAD_STEPS[this.load].grass);
     this.actors = new ActorView(state, this.world.terrain);
     this.actors.setBarSides(this.enemiesOf(this.reticleSides));
     this.effects = new Effects(state, this.world.terrain, {
@@ -133,9 +181,11 @@ export class GameRenderer {
 
   /** Size the drawing buffer to the canvas' CSS size. */
   resize(cssW: number, cssH: number) {
-    const dpr = Math.min(this.preset.maxDpr, window.devicePixelRatio || 1);
+    this.css = { w: cssW, h: cssH };
+    const dpr = Math.min(this.preset.maxDpr, window.devicePixelRatio || 1) * LOAD_STEPS[this.load].scale;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(cssW, cssH, false);
+    this.post?.setSize(this.renderer.domElement.width, this.renderer.domElement.height);
   }
 
   /** Advance animations by `dt` real seconds and draw every view. */
@@ -149,14 +199,26 @@ export class GameRenderer {
     const size = this.renderer.getSize(new THREE.Vector2());
     this.renderer.info.autoReset = false;
     this.renderer.info.reset();
+    const pr = this.renderer.getPixelRatio();
+    const done: PostView[] = [];
+    /** Draws one view into the HDR buffer, or straight to the canvas without one. */
+    const drawView = (v: ViewSpec, scene: THREE.Scene, camera: THREE.PerspectiveCamera, ao: boolean) => {
+      const y = size.y - v.y - v.h;
+      if (this.post) {
+        const pv = { x: Math.round(v.x * pr), y: Math.round(y * pr), w: Math.round(v.w * pr), h: Math.round(v.h * pr), camera: ao ? camera : null };
+        this.post.begin(this.renderer, pv);
+        done.push(pv);
+      } else {
+        this.renderer.setViewport(v.x, y, v.w, v.h);
+        this.renderer.setScissor(v.x, y, v.w, v.h);
+      }
+      this.renderer.render(scene, camera);
+    };
     for (const v of views) {
-      const y0 = size.y - v.y - v.h;
       if (v.skull != null) {
         this.skullScene ??= new SkullScene();
         this.skullScene.pose(v.skull, v.w / Math.max(1, v.h));
-        this.renderer.setViewport(v.x, y0, v.w, v.h);
-        this.renderer.setScissor(v.x, y0, v.w, v.h);
-        this.renderer.render(this.skullScene.scene, this.skullScene.camera);
+        drawView(v, this.skullScene.scene, this.skullScene.camera, false);
         continue;
       }
       const cam = this.cameras[v.side];
@@ -168,29 +230,37 @@ export class GameRenderer {
       const fog = this.scene.fog as THREE.Fog;
       fog.near = D * 1.25;
       fog.far = D * 3.4;
+      // Snap the shadow frustum to whole texels, or shadow edges crawl as the camera moves.
+      const ext = D * 0.98;
+      const texel = (ext * 2) / this.preset.shadowMap;
+      _r.crossVectors(UP, SUN_DIR).normalize();
+      _u.crossVectors(SUN_DIR, _r);
+      _t.set(tx, 0, tz - 30);
+      const a = _t.dot(_r);
+      const b = _t.dot(_u);
+      _t.addScaledVector(_r, Math.round(a / texel) * texel - a).addScaledVector(_u, Math.round(b / texel) * texel - b);
       if (this.preset.shadows) {
         const sc = this.sun.shadow.camera;
-        const ext = D * 1.15;
         sc.left = -ext;
         sc.right = ext;
         sc.top = ext;
         sc.bottom = -ext;
         sc.near = 50;
-        sc.far = 2200;
+        sc.far = 2400;
         sc.updateProjectionMatrix();
       }
-      this.sun.position.set(tx - 320, 620, tz + 260);
-      this.sun.target.position.set(tx, 0, tz);
+      this.sun.position.copy(_t).addScaledVector(SUN_DIR, 1200);
+      this.sun.target.position.copy(_t);
       this.sun.target.updateMatrixWorld();
       this.effects.setViewScale(cam.pixelScale(v.h) * this.renderer.getPixelRatio());
-      const y = size.y - v.y - v.h;
-      this.renderer.setViewport(v.x, y, v.w, v.h);
-      this.renderer.setScissor(v.x, y, v.w, v.h);
-      this.renderer.render(this.scene, cam.camera);
+      drawView(v, this.scene, cam.camera, true);
     }
+    this.post?.finish(this.renderer, done);
   }
 
   dispose() {
+    this.post?.dispose();
+    this.envMap?.dispose();
     this.renderer.dispose();
   }
 }

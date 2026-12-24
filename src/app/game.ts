@@ -6,6 +6,7 @@ import { connectedPads, GamepadDevice } from '../input/gamepad';
 import { DEFAULT_KEYS, KeyboardDevice, type KeyScheme } from '../input/keyboard';
 import { PlayerInput } from '../input/player-input';
 import type { InputDevice } from '../input/types';
+import { AutoDetail } from '../render/autodetail';
 import { GameRenderer, type Quality, type ViewSpec } from '../render/renderer';
 import { createGame, step, DT, type GameState, type Intent, type Side } from '../sim';
 import type { Difficulty } from '../sim/ai/commander';
@@ -109,6 +110,9 @@ export class Game {
   readonly stats = { fps: 0, frames: 0, frameMs: 0, ticks: 0, cpuMs: 0, calls: 0, triangles: 0 };
   private fpsAcc = 0;
   private fpsN = 0;
+  /** Sheds graphics load when frames run late; off when the quality is pinned in the URL. */
+  private autoDetail: AutoDetail | null = null;
+  private pinned = false;
   /** Online session, if any. */
   net: NetSession | null = null;
   private banner: HTMLDivElement;
@@ -119,6 +123,7 @@ export class Game {
     root.lang = 'he';
     this.settings = loadSettings();
     if (cfg.quality) this.settings.quality = cfg.quality;
+    this.pinned = !!cfg.quality;
     if (cfg.difficulty) this.settings.difficulty = cfg.difficulty;
     if (cfg.map) this.settings.map = cfg.map;
     this.speed = cfg.speed ?? 1;
@@ -201,6 +206,9 @@ export class Game {
     this.canvas.className = 'view';
     this.root.prepend(this.canvas);
     this.renderer = new GameRenderer(this.canvas, q, this.reducedMotion);
+    this.autoDetail = this.pinned ? null : new AutoDetail();
+    const made = this.renderer;
+    setTimeout(() => made.prepareSkull(), 1500);
     if (this.state) this.renderer.setState(this.state);
     if (this.phase === 'play') this.renderer.setLocalSides(this.layers.map((l) => l.side));
   }
@@ -499,6 +507,8 @@ export class Game {
       this.stats.frameMs = (this.fpsAcc / this.fpsN) * 1000;
       this.fpsAcc = 0;
       this.fpsN = 0;
+      // A hidden tab barely ticks; that says nothing about speed.
+      if (this.autoDetail && !document.hidden && this.stats.frames > 30) this.renderer.setLoad(this.autoDetail.sample(this.stats.fps));
     }
     this.stats.frames++;
 

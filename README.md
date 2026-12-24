@@ -15,6 +15,9 @@ turret upgrades, repairs, roaming helper tanks and drones, extra vehicles, and a
 that clears the screen.
 Seven hand-made maps plus random ones. Installable on Windows, Android and iPhone; works offline.
 
+![Enemy base](docs/screenshots/base.jpg)
+![Battle](docs/screenshots/battle.jpg)
+
 ## Run it
 
 ```sh
@@ -133,9 +136,9 @@ See `DECISIONS.md` for the choices made along the way and `ASSETS.md` for asset 
    keeps the room. **Add the two missing recordings.** Holst's *Mars* and Grieg's *Mountain King* have verified CC0/PD
    recordings on Wikimedia Commons (listed in `ASSETS.md`) but downloads were rate-limited; until then the
    tank and launcher play synthesised arrangements.
-2. **Measure on real hardware.** The build environment had no GPU, so the 60 fps / 30 fps targets are only
-   backed by CPU-side numbers (about 5 ms per frame on desktop, under 9 ms with 4× throttling on low).
-   Profile on a mid-range laptop and a phone, then tune shadow-map size and tree density per preset.
+2. **Measure on real hardware.** The build environment had no GPU, so the 60 fps / 30 fps targets are
+   unconfirmed since the graphics overhaul. Detail drops automatically when frames run late.
+   Profile on a mid-range laptop and a phone, then tune the presets in `src/render/renderer.ts`.
 3. **Make AI-vs-AI matches end by capture more often.** Most are decided when one side throws away its
    last jeep. Escorting the jeep, timing the run around the enemy's vehicle, and dodging drones would make
    the AI's endgame more interesting. A visible side-1 bias in AI-vs-AI (around 60–70 % on some maps)
