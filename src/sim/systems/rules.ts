@@ -1,9 +1,9 @@
 // Vehicle launch and docking, flag handling, and win/lose.
 
-import { Tile, otherSide, type EndReason, type Intent, type Side, type Vehicle } from '../entities';
+import { Tile, otherSide, type EndReason, type Intent, type Side, type SideState, type Vehicle } from '../entities';
 import type { Ctx } from '../events';
 import { dist } from '../math';
-import { DEFENCE, FLAG_CARRIERS, FPV, PLAYER, VEHICLES } from '../tuning';
+import { DEFENCE, FLAG_CARRIERS, FPV, PLAYER, VEHICLES, type VehicleType } from '../tuning';
 import type { LossCause } from '../events';
 import { tileAt } from '../world';
 
@@ -14,7 +14,11 @@ export function endGame(c: Ctx, winner: Side, reason: EndReason) {
   c.ev.push({ type: 'gameOver', winner, reason });
 }
 
-/** Launch a vehicle from the pad if the side has none in the field. */
+/** Where a vehicle type launches from and docks: the pad, or the dock for boats. */
+export const homeOf = (sd: SideState, type: VehicleType) =>
+  VEHICLES[type].sea ? { x: sd.dockX, y: sd.dockY, a: sd.dockA } : { x: sd.padX, y: sd.padY, a: sd.spawnA };
+
+/** Launch a vehicle from its home if the side has none in the field. */
 export function trySpawn(c: Ctx, side: Side, intent: Intent) {
   const sd = c.s.sides[side];
   if (sd.vehicle || sd.respawn > 0 || !intent.select) return;
@@ -22,12 +26,14 @@ export function trySpawn(c: Ctx, side: Side, intent: Intent) {
   if (sd.stock[type] < 1) return;
   sd.stock[type]--;
   const spec = VEHICLES[type];
+  const at = homeOf(sd, type);
   const v: Vehicle = {
-    id: c.s.nextId++, side, type, x: sd.padX, y: sd.padY, a: sd.spawnA, ta: sd.spawnA,
+    id: c.s.nextId++, side, type, x: at.x, y: at.y, a: at.a, ta: at.a,
     hp: spec.hp, fuel: spec.fuel, ammo: spec.ammo, mines: spec.mines, cool: 0,
     carrying: false, left: false, wet: false, sink: 0, fuelWarned: false, steer: 0, throttle: 0,
     prevSecondary: intent.secondary,
     dive: 0,
+    cool2: 0,
   };
   sd.vehicle = v;
   c.ev.push({ type: 'vehicleSpawned', side, vehicle: type, id: v.id });
@@ -82,7 +88,8 @@ export function vehicleRules(c: Ctx, v: Vehicle) {
     fl.x = v.x;
     fl.y = v.y;
   }
-  const d = dist(v.x, v.y, sd.padX, sd.padY);
+  const at = homeOf(sd, v.type);
+  const d = dist(v.x, v.y, at.x, at.y);
   if (!v.left) {
     if (d > PLAYER.leaveDist) v.left = true;
   } else if (d < PLAYER.dockDist && v.sink === 0) dock(c, v);

@@ -24,6 +24,7 @@ export class TouchDevice implements InputDevice {
   private lastUse = -1e9;
   private fireButton: HTMLButtonElement;
   private mineCount: HTMLSpanElement;
+  private mineLabel = document.createElement('span');
   /** On-screen buttons are only shown on touch screens. */
   private touchSeen = !!window.matchMedia?.('(pointer: coarse)').matches;
   private shown = false;
@@ -44,7 +45,7 @@ export class TouchDevice implements InputDevice {
     this.mineButton.className = 'mine';
     this.mineButton.hidden = true;
     this.mineCount = document.createElement('span');
-    this.mineButton.append(he.hud.mine, document.createElement('br'), this.mineCount);
+    this.mineButton.append(this.mineLabel, document.createElement('br'), this.mineCount);
     this.fireButton = document.createElement('button');
     this.fireButton.type = 'button';
     this.fireButton.className = 'fire';
@@ -136,7 +137,8 @@ export class TouchDevice implements InputDevice {
     this.joy.hidden = true;
   }
 
-  setMines(n: number | null) {
+  setMines(n: number | null, label: string = he.hud.mine) {
+    if (this.mineLabel.textContent !== label) this.mineLabel.textContent = label;
     this.mineButton.hidden = n === null;
     if (n !== null) this.mineCount.textContent = String(n);
   }

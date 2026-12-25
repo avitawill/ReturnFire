@@ -7,8 +7,10 @@
 import { idleIntent, otherSide, type GameState, type Intent, type Side, type Structure, type Vehicle } from '../entities';
 import { adiff, clamp, dist } from '../math';
 import { makeRng, rand, type RngHolder } from '../rng';
-import { PLAYER, VEHICLES, type VehicleType } from '../tuning';
-import { findPath } from '../world';
+import { PLAYER, TILE, VEHICLES, type VehicleType } from '../tuning';
+import { missileTarget, nearestTarget } from '../systems/combat';
+import { homeOf } from '../systems/rules';
+import { findPath, openSea } from '../world';
 import { guardWater, newNav, steerTo, type NavMemory } from './nav';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -39,6 +41,7 @@ const ENGAGE: Record<VehicleType, { hold: number; reach: number }> = {
   heli: { hold: 160, reach: 245 },
   jeep: { hold: 125, reach: 180 },
   fpv: { hold: 150, reach: 200 },
+  boat: { hold: 250, reach: 310 },
 };
 
 export interface AiDebug {
@@ -66,6 +69,8 @@ export class AiCommander {
   private unstickDir = 1;
   /** Sorties against a target that ended in retreat. Makes the AI try another tower. */
   private failures = new Map<number, number>();
+  /** Sorties to clear the guards round an exposed flag that ended without doing so. */
+  private clearFails = 0;
   private reach = new Map<number, boolean>();
   debug: AiDebug = { mode: 'idle', hasDestination: false, target: -1 };
 
@@ -119,6 +124,46 @@ export class AiCommander {
     return !!ev && ev.type === 'jeep';
   }
 
+  /** An enemy boat close enough to shell one of our towers. */
+  private raider(s: GameState): Vehicle | null {
+    const ev = this.enemyVehicle(s);
+    if (!ev || ev.type !== 'boat') return null;
+    return s.structs.some((st) => st.alive && st.side === this.side && st.kind === 'tower' && dist(st.x, st.y, ev.x, ev.y) < 400) ? ev : null;
+  }
+
+  private sea: Uint8Array | null = null;
+  private berths = new Map<number, { x: number; y: number } | null>();
+
+  /** Open water nearest to a point (bridges and coasts never move, so the sea is mapped once). */
+  private waterNear(s: GameState, x: number, y: number, reach: number): { x: number; y: number } | null {
+    const { W, H } = s.world;
+    const sea = (this.sea ??= openSea(s.world));
+    const r = Math.ceil(reach / TILE);
+    const cx = Math.floor(x / TILE);
+    const cy = Math.floor(y / TILE);
+    let best: { x: number; y: number } | null = null;
+    let bd = reach;
+    for (let ty = Math.max(0, cy - r); ty <= Math.min(H - 1, cy + r); ty++)
+      for (let tx = Math.max(0, cx - r); tx <= Math.min(W - 1, cx + r); tx++) {
+        if (!sea[ty * W + tx]) continue;
+        const wx = (tx + 0.5) * TILE;
+        const wy = (ty + 0.5) * TILE;
+        const d = dist(wx, wy, x, y);
+        if (d < bd) {
+          bd = d;
+          best = { x: wx, y: wy };
+        }
+      }
+    return best;
+  }
+
+  /** Water from which a boat's missiles reach this tower, or null. */
+  private berthFor(s: GameState, st: Structure) {
+    let b = this.berths.get(st.id);
+    if (b === undefined) this.berths.set(st.id, (b = this.waterNear(s, st.x, st.y, ENGAGE.boat.hold)));
+    return b;
+  }
+
   private threatNear(s: GameState, x: number, y: number, forHeli: boolean, r = 240): number {
     const foe = otherSide(this.side);
     let n = 0;
@@ -144,8 +189,19 @@ export class AiCommander {
       if (ev?.carrying && has('fpv')) return 'fpv';
       return pick('heli', 'launcher', 'tank', 'fpv', 'jeep');
     }
+    // Shelled from the sea: meet it there, or from the air.
+    if (this.raider(s) && (has('boat') || has('heli'))) return pick('boat', 'heli');
     if (flag && flag.state === 'ground') {
-      if (this.threatNear(s, flag.x, flag.y, false, 230) >= 1 && (has('tank') || has('launcher') || has('heli'))) return pick('launcher', 'tank', 'heli');
+      if (this.threatNear(s, flag.x, flag.y, false, 230) >= 1 && (has('tank') || has('launcher') || has('heli'))) {
+        // Guards that outlast one kind of vehicle get another; after three sorties, risk the jeep.
+        if (this.clearFails >= 3 && has('jeep')) {
+          this.clearFails = 0;
+          return 'jeep';
+        }
+        const order: VehicleType[] = ['launcher', 'tank', 'heli'];
+        const k = this.clearFails % 3;
+        return pick(...order.slice(k), ...order.slice(0, k));
+      }
       return pick('jeep');
     }
     // Searching: breach with armour; helicopters go for lightly defended towers.
@@ -153,6 +209,8 @@ export class AiCommander {
     // Clear a gun covering the next target with a cheap drone strike now and then.
     const next = this.cheapestTower(s, false) ?? this.cheapestTower(s, true);
     if (next && st.fpv >= 2 && this.coveringGunOf(s, next.st.x, next.st.y) && this.rngInt(3) === 0) return 'fpv';
+    // A coastal tower can be taken from the sea. (Not on easy: raids from behind are hard on a beginner.)
+    if (this.difficulty !== 'easy' && has('boat') && this.coastalTower(s) && this.rngInt(4) === 0) return 'boat';
     const attackers: VehicleType[] = ['tank', 'launcher', 'heli'];
     const avail = attackers.filter(has);
     // Towers that no tank can reach (islets without a bridge) are for the helicopter, or a swimming jeep.
@@ -204,6 +262,24 @@ export class AiCommander {
     return best;
   }
 
+  /** Best tower to shell from a boat. */
+  private coastalTower(s: GameState): Structure | null {
+    const from = homeOf(s.sides[this.side], 'boat');
+    let best: Structure | null = null;
+    let bc = Infinity;
+    for (const st of s.structs) {
+      if (st.kind !== 'tower' || st.side === this.side || !st.alive) continue;
+      const b = this.berthFor(s, st);
+      if (!b) continue;
+      const cost = dist(from.x, from.y, b.x, b.y) + this.threatNear(s, b.x, b.y, false, 215) * 200 + (this.failures.get(st.id) ?? 0) * 300;
+      if (cost < bc) {
+        bc = cost;
+        best = st;
+      }
+    }
+    return best;
+  }
+
   // ---------------------------------------------------------------- per tick
 
   private decide(s: GameState): Intent {
@@ -238,6 +314,8 @@ export class AiCommander {
       // Retreating from a tower that still stands counts against it next time.
       if (before === 'attack' && this.mode === 'home' && target > 0 && s.structs[target - 1]?.alive)
         this.failures.set(target, (this.failures.get(target) ?? 0) + 1);
+      const flag = this.foeFlag(s);
+      if (before === 'clear' && this.mode === 'home' && flag?.state === 'ground' && this.threatNear(s, flag.x, flag.y, false, 230) >= 1) this.clearFails++;
     }
     this.debug.mode = this.mode;
     this.debug.target = this.target;
@@ -252,14 +330,15 @@ export class AiCommander {
     const sd = s.sides[this.side];
     const spec = VEHICLES[v.type];
     const flag = this.foeFlag(s);
-    const home = dist(v.x, v.y, sd.padX, sd.padY);
+    const base = homeOf(sd, v.type);
+    const home = dist(v.x, v.y, base.x, base.y);
     if (v.carrying) {
       this.mode = 'carry';
       return;
     }
     const fuelNeed = (home / (spec.speed * (spec.fly ? 1 : 0.8))) * 1.5 + 6;
     const lowFuel = v.fuel < fuelNeed && (spec.fly || v.fuel < spec.fuel * 0.15);
-    if (v.hp < spec.hp * 0.3 || lowFuel || (v.ammo <= 0 && v.type !== 'jeep' && v.type !== 'fpv')) {
+    if (v.hp < spec.hp * 0.3 || lowFuel || (v.ammo <= 0 && v.type !== 'jeep' && v.type !== 'fpv') || (v.type === 'boat' && v.mines <= 0)) {
       this.mode = 'home';
       return;
     }
@@ -267,6 +346,11 @@ export class AiCommander {
       this.mode = 'defend';
       return;
     }
+    if (VEHICLES[v.type].sea || v.type === 'heli')
+      if (this.raider(s)) {
+        this.mode = 'defend';
+        return;
+      }
     if (v.type === 'jeep') {
       if (flag && flag.state === 'ground') this.mode = 'grab';
       else if (this.mustDefend(s)) this.mode = 'defend';
@@ -294,6 +378,10 @@ export class AiCommander {
   }
 
   private pickTower(s: GameState, v: Vehicle) {
+    if (v.type === 'boat') {
+      this.target = this.coastalTower(s)?.id ?? -1;
+      return;
+    }
     const ground = v.type === 'tank' || v.type === 'launcher';
     const best = this.cheapestTower(s, v.type === 'heli', v, ground) ?? (ground ? null : this.cheapestTower(s, true, v, false));
     this.target = best ? best.st.id : -1;
@@ -340,14 +428,14 @@ export class AiCommander {
       it.move = { x: Math.cos(a), y: Math.sin(a) };
       return;
     }
-    const sd = s.sides[this.side];
+    const sd = homeOf(s.sides[this.side], v.type);
     const goHome = () => {
       if (!v.left) {
         // Still on the pad: a vehicle has to drive off before it can dock again.
-        it.move = this.travel(s, v, sd.padX + Math.cos(sd.spawnA) * 100, sd.padY + Math.sin(sd.spawnA) * 100, 10);
+        it.move = this.travel(s, v, sd.x + Math.cos(sd.a) * 100, sd.y + Math.sin(sd.a) * 100, 10);
         return;
       }
-      it.move = this.travel(s, v, sd.padX, sd.padY, 4);
+      it.move = this.travel(s, v, sd.x, sd.y, 4);
       it.fire = this.opportunistic(s, v);
     };
     switch (this.mode) {
@@ -475,6 +563,7 @@ export class AiCommander {
    * difficulty's aim error; the tank turret and homing rockets aim themselves.
    */
   private engage(s: GameState, v: Vehicle, it: Intent, tx: number, ty: number, targetFlies: boolean, chase: boolean) {
+    if (v.type === 'boat') return this.engageAtSea(s, v, it, tx, ty, chase);
     const env = ENGAGE[v.type];
     const d = dist(v.x, v.y, tx, ty);
     this.aimAt = { x: tx, y: ty };
@@ -492,6 +581,26 @@ export class AiCommander {
     if (err > 0.5) it.move = { x: Math.cos(want), y: Math.sin(want) };
     const facing = err < this.spec.fireTol;
     it.fire = canHit && (facing || v.type === 'tank' || (v.type === 'launcher' && this.homingTarget(s, v)));
+  }
+
+  /** Boats: sail to water within reach, turn the bow to the target and send missiles; the gun aims itself. */
+  private engageAtSea(s: GameState, v: Vehicle, it: Intent, tx: number, ty: number, chase: boolean) {
+    const env = ENGAGE.boat;
+    const d = dist(v.x, v.y, tx, ty);
+    it.fire = this.opportunistic(s, v);
+    const want = Math.atan2(ty - v.y, tx - v.x) + this.aimErr;
+    const err = Math.abs(adiff(want, v.a));
+    const seen = missileTarget(s, v);
+    it.secondary = d < env.reach && err < this.spec.fireTol && !!seen;
+    const hold = chase ? 150 : env.hold + 25;
+    if (d > hold) {
+      const w = this.waterNear(s, tx, ty, chase ? 520 : env.hold);
+      if (w && dist(v.x, v.y, w.x, w.y) > 24) {
+        it.move = this.travel(s, v, w.x, w.y, 16);
+        return;
+      }
+    }
+    it.move = { x: Math.cos(want) * (err > 0.3 ? 0.6 : 0.16), y: Math.sin(want) * (err > 0.3 ? 0.6 : 0.16) };
   }
 
   private homingTarget(s: GameState, v: Vehicle) {
@@ -514,6 +623,7 @@ export class AiCommander {
       const ev = this.enemyVehicle(s);
       return !!ev && !VEHICLES[ev.type].fly && dist(ev.x, ev.y, v.x, v.y) < PLAYER.tankAimRange;
     }
+    if (v.type === 'boat') return !!nearestTarget(s, v.side, v.x, v.y, PLAYER.boatGun.range, true);
     if (v.type === 'launcher') return this.homingTarget(s, v) && this.rngInt(4) === 0;
     // Guns fire along the hull: only if something hostile is roughly ahead.
     const foe = otherSide(this.side);

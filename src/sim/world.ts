@@ -12,7 +12,11 @@ export interface GeneratedWorld {
   pads: [[number, number], [number, number]];
   patrolTanks: [[number, number][], [number, number][]];
   bunkerIdx: [number, number];
+  /** Boat docks: centre (world px) and heading out to sea. */
+  docks: [Dock, Dock];
 }
+
+export type Dock = [number, number, number];
 
 const mirrorTile = (def: MapDef, tx: number, ty: number, w = 1, h = 1): [number, number] => [
   def.W - tx - w,
@@ -196,7 +200,71 @@ export function generateWorld(def: MapDef, seed: number): GeneratedWorld {
     pads: [padC, padM],
     patrolTanks: [tanks0, tanks1],
     bunkerIdx,
+    docks: findDocks(tiles, W, H, padC[0], padC[1]),
   };
+}
+
+/**
+ * The calm water nearest to the pad: open for a tile all round, and joined to the
+ * open sea (the map's rim is always water), so both docks reach each other.
+ */
+function findDocks(tiles: Uint8Array, W: number, H: number, px: number, py: number): [Dock, Dock] {
+  const sea = openSea({ tiles, W, H });
+  let best = -1;
+  let bd = Infinity;
+  for (let y = 1; y < H - 1; y++)
+    for (let x = 1; x < W - 1; x++) {
+      let open = true;
+      for (let dy = -1; dy <= 1 && open; dy++) for (let dx = -1; dx <= 1 && open; dx++) open = sea[(y + dy) * W + x + dx] === 1;
+      if (!open) continue;
+      // The very edge of the map makes a cramped harbour.
+      const rim = Math.min(x, y, W - 1 - x, H - 1 - y) < 2 ? 3 * TILE : 0;
+      const d = Math.hypot((x + 0.5) * TILE - px, (y + 0.5) * TILE - py) + rim;
+      if (d < bd) {
+        bd = d;
+        best = y * W + x;
+      }
+    }
+  const bx = best % W;
+  const by = Math.floor(best / W);
+  // Face the direction with the longest run of open water.
+  let a = 0;
+  let far = -1;
+  for (let k = 0; k < 8; k++) {
+    const t = (k * Math.PI) / 4;
+    let n = 0;
+    while (n < 12) {
+      const x = Math.round(bx + Math.cos(t) * (n + 1));
+      const y = Math.round(by + Math.sin(t) * (n + 1));
+      if (x < 0 || y < 0 || x >= W || y >= H || !sea[y * W + x]) break;
+      n++;
+    }
+    if (n > far) {
+      far = n;
+      a = t;
+    }
+  }
+  const x = (bx + 0.5) * TILE;
+  const y = (by + 0.5) * TILE;
+  return [[x, y, a], [W * TILE - x, H * TILE - y, a > Math.PI - 1e-6 ? a - Math.PI : a + Math.PI]];
+}
+
+/** Marks every water tile a boat can reach from the open sea. Bridges are too low to pass under. */
+export function openSea(w: { tiles: Uint8Array; W: number; H: number }): Uint8Array {
+  const { tiles, W, H } = w;
+  const seen = new Uint8Array(W * H);
+  const todo = [0];
+  seen[0] = 1;
+  while (todo.length) {
+    const i = todo.pop()!;
+    const x = i % W;
+    for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W])
+      if (j >= 0 && j < W * H && !seen[j] && tiles[j] === Tile.Water) {
+        seen[j] = 1;
+        todo.push(j);
+      }
+  }
+  return seen;
 }
 
 function freeSpot(tiles: Uint8Array, block: Int16Array, W: number, H: number, tx: number, ty: number): [number, number] {
@@ -233,7 +301,7 @@ export const isWater = (t: number) => t === Tile.Water;
 // ---------------------------------------------------------------- pathfinding
 
 /** Who is moving: decides which tiles are passable and what they cost. */
-export type Mover = 'heavy' | 'jeep' | 'ptank';
+export type Mover = 'heavy' | 'jeep' | 'ptank' | 'boat';
 
 export interface PathOptions {
   /**
@@ -257,6 +325,7 @@ export function tileCost(w: World, i: number, mover: Mover, opts?: PathOptions):
 function baseCost(w: World, i: number, mover: Mover, opts?: PathOptions): number {
   if (w.block[i]) return opts?.breach && opts.breach(w.block[i] - 1) ? BREACH_COST : Infinity;
   const t = w.tiles[i];
+  if (mover === 'boat') return t === Tile.Water ? 1 : Infinity;
   if (t === Tile.Water) return mover === 'jeep' ? 2.2 : Infinity;
   if (t === Tile.Tree) return mover === 'jeep' ? Infinity : 1.6;
   if (t === Tile.Road || t === Tile.Bridge || t === Tile.Pad) return 0.9;

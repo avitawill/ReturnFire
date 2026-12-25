@@ -396,5 +396,26 @@ The first effects were one filtered noise plus one oscillator each, and there we
 - **Engines** run for the five nearest vehicles, with pitch following speed. They are kept well under the guns
   because they never stop.
 - **Mix**: a compressor on the effects, a limiter at the end, and the music dips briefly under explosions.
-- **Music**: orchestra recordings for four of the five vehicles. The drone keeps a synthesised tune, now with
+- **Music**: orchestra recordings for four of the vehicles. The drone (and later the boat) has a synthesised tune, now with
   layered players, a hall and timpani instead of a bare square wave.
+
+## The missile boat (סירת טילים)
+
+A sixth vehicle that turns the sea from an obstacle into a road.
+
+- **Water only.** It cannot go ashore and does not sink. Bridges are too low, so a causeway is a real barrier
+  and the choice of side matters. The bow needs water as well as the middle, so it does not poke into beaches.
+- **The dock.** The generator picks the open-sea water nearest to each pad (clear for a tile all round, joined to
+  the map's rim) and mirrors it, so no map needed editing and random maps get one too. Tests check every map:
+  both docks are joined by sea, and at least two enemy towers are within missile range of open water.
+- **Weapons.** Fire is a gun that turns to targets by itself, so it can shoot broadside while running. The mine
+  button launches homing missiles at whatever lies ahead, flag towers included. Unlike mines they repeat while
+  held. Ten missiles take about two towers; then it has to go home.
+- **Only the jeep carries flags**, still. The boat escorts it, or catches it swimming.
+- **AI.** Medium and hard raid coastal towers by sea about one sortie in four. When a boat shells its towers, any
+  AI answers with its own boat or the helicopter. On easy it does not raid: with raids, the scripted
+  average player no longer won often enough.
+- Boats expose flags on islets quickly, which showed that the AI kept sending the same vehicle against guards it
+  could not clear. It now changes vehicle after each failed sortie, and after three risks the jeep.
+- The boat's theme is the traditional *Sailor's Hornpipe*, synthesised from notes.
+- **Online**, both players must be on this version: an older copy does not know the vehicle or the docks.

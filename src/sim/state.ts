@@ -46,6 +46,7 @@ export function createGame(opts: GameOptions): GameState {
     ft.hasFlag = true;
     s.flags[side] = { side, state: 'hidden', x: ft.x, y: ft.y, hx: ft.x, hy: ft.y, towerId: ft.id, carrier: -1 };
     const [padX, padY] = gen.pads[side];
+    const [dockX, dockY, dockA] = gen.docks[side];
     s.sides[side] = {
       side,
       stock: { ...STOCK },
@@ -55,6 +56,9 @@ export function createGame(opts: GameOptions): GameState {
       droneT: 0,
       padX,
       padY,
+      dockX,
+      dockY,
+      dockA,
       spawnA: side === 0 ? 0 : Math.PI,
       bunkerId: gen.structs[gen.bunkerIdx[side]].id,
       towersLeft: towers.length,

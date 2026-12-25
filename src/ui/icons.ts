@@ -40,6 +40,30 @@ export function drawVehicleIcon(c: CanvasRenderingContext2D, type: VehicleType) 
     c.fillRect(2, -5, 3, 10);
     c.fillStyle = COL.l;
     c.fillRect(-8, -4, 8, 8);
+  } else if (type === 'boat') {
+    c.fillStyle = 'rgba(233,226,207,.35)';
+    for (const s of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(12, s * 6);
+      c.lineTo(-22, s * 13);
+      c.lineTo(-16, s * 7);
+      c.fill();
+    }
+    c.fillStyle = COL.b;
+    c.beginPath();
+    c.moveTo(-17, -7);
+    c.lineTo(7, -7.5);
+    c.quadraticCurveTo(16, -5, 22, 0);
+    c.quadraticCurveTo(16, 5, 7, 7.5);
+    c.lineTo(-17, 7);
+    c.fill();
+    c.fillStyle = COL.l;
+    c.fillRect(-5, -5, 10, 10);
+    c.fillStyle = COL.d;
+    c.fillRect(2, -4, 3, 8);
+    c.fillRect(9, -1, 9, 2);
+    c.fillStyle = '#e9e2cf';
+    for (const y of [-6, -3, 1.5, 4.5]) c.fillRect(-16, y, 9, 1.8);
   } else if (type === 'fpv') {
     c.strokeStyle = '#1d2224';
     c.lineWidth = 2.4;

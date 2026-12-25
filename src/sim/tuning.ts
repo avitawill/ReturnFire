@@ -5,8 +5,8 @@
 export const TILE = 32;
 export const DT = 1 / 60;
 
-export type VehicleType = 'heli' | 'tank' | 'launcher' | 'jeep' | 'fpv';
-export const VEHICLE_TYPES: readonly VehicleType[] = ['heli', 'tank', 'launcher', 'jeep', 'fpv'];
+export type VehicleType = 'heli' | 'tank' | 'launcher' | 'jeep' | 'fpv' | 'boat';
+export const VEHICLE_TYPES: readonly VehicleType[] = ['heli', 'tank', 'launcher', 'jeep', 'fpv', 'boat'];
 
 export interface VehicleSpec {
   hp: number;
@@ -18,6 +18,8 @@ export interface VehicleSpec {
   rate: number;
   radius: number;
   fly: boolean;
+  /** Lives on the water: launches from the dock and cannot go ashore. */
+  sea?: boolean;
   /** Cruising height above ground for flying vehicles (render and shot heights). */
   alt: number;
 }
@@ -29,9 +31,11 @@ export const VEHICLES: Record<VehicleType, VehicleSpec> = {
   jeep: { hp: 45, speed: 150, turn: 5.5, fuel: 150, ammo: 150, mines: 0, rate: 0.16, radius: 9, fly: false, alt: 0 },
   // Explosive FPV drone: fast, fragile, short battery; its one "shot" is a dive onto the target.
   fpv: { hp: 20, speed: 235, turn: 6, fuel: 45, ammo: 1, mines: 0, rate: 0, radius: 8, fly: true, alt: 36 },
+  // Missile boat: `mines` holds its missiles.
+  boat: { hp: 95, speed: 165, turn: 2.6, fuel: 170, ammo: 220, mines: 10, rate: 0.13, radius: 11, fly: false, sea: true, alt: 0 },
 };
 
-export const STOCK: Record<VehicleType, number> = { heli: 2, tank: 3, launcher: 2, jeep: 3, fpv: 5 };
+export const STOCK: Record<VehicleType, number> = { heli: 2, tank: 3, launcher: 2, jeep: 3, fpv: 5, boat: 2 };
 
 export const FPV = {
   /** Dive: speed, how long until it hits the ground, steering while diving (fraction of normal turn). */
@@ -73,6 +77,11 @@ export const PLAYER = {
   seatCone: 0.65,
   tankTurretTurn: 5,
   rocket: { speed: 250, turn: 3.5, life: 1.9, dmg: 60, range: 420, muzzle: 10 },
+  /** How far a boat's bow reaches ahead of its middle. */
+  bow: 23,
+  /** Missile boat: a gun that aims itself, and missiles that seek what lies ahead. */
+  boatGun: { speed: 440, life: 0.45, dmg: 4, spread: 0.07, muzzle: 12, range: 195 },
+  boatMissile: { speed: 250, turn: 3, life: 1.35, dmg: 55, range: 320, muzzle: 6, rate: 0.9, cone: 0.9 },
   mine: { dropBehind: 20, triggerDist: 17, dmg: 90 },
 } as const;
 

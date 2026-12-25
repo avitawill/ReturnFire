@@ -6,7 +6,7 @@ import { otherSide, type GameState, type Vehicle } from '../entities';
 import { dist } from '../math';
 import { FPV, HEIGHT, PLAYER, PROJECTILE, VEHICLES } from '../tuning';
 import { structAt } from '../world';
-import { nearestTarget, targetHeight } from './combat';
+import { missileTarget, nearestTarget, targetHeight } from './combat';
 
 export interface AimPoint {
   x: number;
@@ -25,6 +25,13 @@ export function sightPoint(s: GameState, v: Vehicle): { x: number; y: number; h:
   const G = HEIGHT.ground;
   const nose = aimPoint(s, v);
   if (nose) return { x: nose.x, y: nose.y, h: nose.locked ? G + 10 : G, locked: nose.locked };
+  if (v.type === 'boat') {
+    // The missiles are what the player aims; out of missiles, the gun.
+    const tg = v.mines > 0 ? missileTarget(s, v) : nearestTarget(s, v.side, v.x, v.y, PLAYER.boatGun.range, true, v.a);
+    if (tg) return { x: tg.e.x, y: tg.e.y, h: targetHeight(tg), locked: true };
+    const r = v.mines > 0 ? PLAYER.boatMissile.range : PLAYER.boatGun.range;
+    return { x: v.x + Math.cos(v.a) * r, y: v.y + Math.sin(v.a) * r, h: G + 6, locked: false };
+  }
   if (v.type === 'jeep') {
     const p = gunAim(s, v);
     return { x: p.x, y: p.y, h: G + 9, locked: p.locked };

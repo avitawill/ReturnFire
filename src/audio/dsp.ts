@@ -5,14 +5,14 @@
 export type Sfx =
   | 'gun' | 'shell' | 'rocket' | 'dive' | 'boom' | 'bigBoom' | 'impact' | 'rubble'
   | 'crunch' | 'splash' | 'mine' | 'pickup' | 'dock' | 'alarm';
-export type Loop = 'tank' | 'launcher' | 'jeep' | 'heli' | 'fpv' | 'tracks' | 'wind';
+export type Loop = 'tank' | 'launcher' | 'jeep' | 'heli' | 'fpv' | 'boat' | 'tracks' | 'wind';
 
 /** How many different takes of each effect exist, so repeats do not sound like a machine. */
 export const TAKES: Record<Sfx, number> = {
   gun: 5, shell: 3, rocket: 3, dive: 1, boom: 4, bigBoom: 3, impact: 5, rubble: 2,
   crunch: 3, splash: 2, mine: 1, pickup: 1, dock: 1, alarm: 1,
 };
-export const LOOPS: readonly Loop[] = ['tank', 'launcher', 'jeep', 'heli', 'fpv', 'tracks', 'wind'];
+export const LOOPS: readonly Loop[] = ['tank', 'launcher', 'jeep', 'heli', 'fpv', 'boat', 'tracks', 'wind'];
 
 type Env = (t: number) => number;
 type Mode = 'low' | 'band' | 'high';
@@ -387,6 +387,15 @@ export function renderLoop(k: Loop, sr: number): Float32Array {
       bed('band', 2100, 3, 0.05);
       break;
     }
+    case 'boat':
+      // Two big marine diesels a little out of step, over the rush of the bow wave.
+      engine(42, 6, 78, 0.6, 0.16);
+      hum(84, 0.1);
+      hum(87, 0.07);
+      bed('low', 420, 0.7, 0.35);
+      bed('band', 1100, 0.6, 0.3, (t) => 0.7 + 0.3 * Math.sin((TAU * 3 * t) / LOOP_LEN));
+      bed('high', 3200, 0.6, 0.05);
+      break;
     case 'fpv':
       // Four small propellers that never quite agree.
       for (const f of [196, 203, 211, 218])

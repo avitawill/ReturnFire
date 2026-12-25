@@ -45,6 +45,8 @@ export interface Vehicle {
   prevSecondary: boolean;
   /** Seconds into an FPV dive, 0 when not diving. */
   dive: number;
+  /** Seconds until the next missile (boat). */
+  cool2: number;
 }
 
 export type UnitKind =
@@ -170,6 +172,10 @@ export interface SideState {
   droneT: number;
   padX: number;
   padY: number;
+  /** Where boats launch and dock, and the heading out to sea. */
+  dockX: number;
+  dockY: number;
+  dockA: number;
   /** Heading a fresh vehicle faces when it leaves the pad. */
   spawnA: number;
   bunkerId: number;
@@ -218,7 +224,7 @@ export interface MoveIntent {
 export interface Intent {
   move: MoveIntent;
   fire: boolean;
-  /** Secondary action (lay a mine). Edge-triggered inside the sim. */
+  /** Secondary action (lay a mine, fire a missile). Mines are edge-triggered inside the sim. */
   secondary: boolean;
   /** Vehicle to launch when the side has none in the field. */
   select: VehicleType | null;

@@ -30,6 +30,8 @@ const SEATS: Record<VehicleType, Seat> = {
   jeep: { at: [-11, 24, 0], tilt: 0.15, fov: 66 },
   // Pilot's seat, under the rotor.
   heli: { at: [6.6, 6.2, 0], tilt: 0.24, fov: 68 },
+  // On the flying bridge, over the foredeck.
+  boat: { at: [-1.5, 21, 0], tilt: 0.16, fov: 66 },
   // The drone's own camera.
   fpv: { at: [6.8, 3, 0], tilt: 0.22, fov: 84 },
 };
@@ -40,6 +42,7 @@ const CHASE: Record<VehicleType, { back: number; up: number; ahead: number }> = 
   launcher: { back: 126, up: 82, ahead: 96 },
   jeep: { back: 110, up: 72, ahead: 98 },
   heli: { back: 128, up: 62, ahead: 150 },
+  boat: { back: 126, up: 74, ahead: 112 },
   fpv: { back: 84, up: 44, ahead: 130 },
 };
 const CHASE_FOV = 60;

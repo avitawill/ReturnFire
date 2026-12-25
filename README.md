@@ -5,7 +5,7 @@ Original name, models, maps and sound. Hebrew, right-to-left UI.
 
 Each side hides its flag in one of six towers on its island. Blow towers open until the enemy flag is
 exposed, fetch it with a jeep (the only vehicle that can carry it) and bring it back to your bunker.
-Each side has a limited stock of helicopters, tanks, rocket launchers, jeeps and explosive drones; docking at the bunker
+Each side has a limited stock of helicopters, tanks, rocket launchers, jeeps, missile boats and explosive drones; docking at the bunker
 repairs a vehicle and returns it to stock. Lose your last jeep and you lose the war.
 
 Play against the AI (easy / medium / hard), split-screen against a friend, or online by room code.
@@ -19,6 +19,8 @@ Seven hand-made maps plus random ones. Installable on Windows, Android and iPhon
 ![Battle](docs/screenshots/battle.jpg)
 ![Chase camera](docs/screenshots/chase-tank.jpg)
 ![Seat view from the drone](docs/screenshots/pov-drone.jpg)
+![Missile boat, chase view](docs/screenshots/boat-chase.jpg)
+![Missile boat at its jetty](docs/screenshots/boat-dock.jpg)
 
 ## Run it
 
@@ -77,7 +79,7 @@ to be told to accept it: repository *Settings* > *Pages* > *Build and deployment
 |---|---|---|---|---|
 | Drive | Arrows or WASD | WASD / Arrows | Left stick or D-pad | Drag on the left of the screen |
 | Fire | Space (or J) | F / Enter | A, RT or RB | **אש** button |
-| Mine (launcher) | M or E | G / . (period) | B, X, LT or LB | **מוקש** button |
+| Mine (launcher), missile (boat) | M or E | G / . (period) | B, X, LT or LB | **מוקש** / **טיל** button |
 | Next camera (overhead, behind, inside) | V | V / , (comma) | Y | Camera button under pause |
 | Pause | Esc or P | Esc / P | Start | — |
 | Survival shop / Armageddon | B / N | — | — | **חנות** / **הפעלת ארמגדון** buttons |
@@ -98,6 +100,7 @@ With no gamepads connected, both players share the keyboard using the split layo
 | משגר Launcher | 200 | 62 | Homing rockets (ground and air, long range) and 5 mines. Sinks in water. |
 | ג'יפ Jeep | 45 | 150 | The only flag carrier. Swims. Blocked by trees (heavier vehicles flatten them). |
 | רחפן נפץ FPV drone | 20 | 235 | Cheap (5 in stock), 45 s of battery. Fire = dive onto the target and explode: kills a gun turret or a jeep, a tower takes three. Spent when it explodes; anti-air and guns can shoot it down. |
+| סירת טילים Missile boat | 95 | 165 | Water only: launches from the jetty beside your base and docks there to rearm. The gun aims itself; M (or the טיל button) fires homing missiles at what lies ahead, flag towers included, 10 per trip. Goes round the back of the enemy island and hunts jeeps that swim. Bridges are too low to pass, and inland towers are out of reach |
 
 ## URL options
 

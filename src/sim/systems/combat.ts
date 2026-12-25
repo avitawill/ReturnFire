@@ -40,8 +40,8 @@ export function findEntity(s: GameState, id: number): Target | null {
  * units (air ones only if `air`), and enemy gun/AA sites. With `ahead`, only what lies
  * in front of that heading: from the seat, a gun turning to something behind is baffling.
  */
-export function nearestTarget(s: GameState, side: Side, x: number, y: number, range: number, air: boolean, ahead?: number): Target | null {
-  const seen = (tx: number, ty: number) => ahead === undefined || Math.abs(adiff(Math.atan2(ty - y, tx - x), ahead)) < PLAYER.seatCone;
+export function nearestTarget(s: GameState, side: Side, x: number, y: number, range: number, air: boolean, ahead?: number, cone: number = PLAYER.seatCone): Target | null {
+  const seen = (tx: number, ty: number) => ahead === undefined || Math.abs(adiff(Math.atan2(ty - y, tx - x), ahead)) < cone;
   let best: Target | null = null;
   let bd = range;
   const foe = otherSide(side);
@@ -155,8 +155,12 @@ export function vehicleWeapons(c: Ctx, v: Vehicle, fire: boolean, secondary: boo
     const tg = nearestTarget(s, v.side, v.x, v.y, PLAYER.tankAimRange, false, ahead);
     const want = tg ? Math.atan2(tg.e.y - v.y, tg.e.x - v.x) : v.a;
     v.ta = turnToward(v.ta, want, PLAYER.tankTurretTurn * dt);
+  } else if (v.type === 'boat') {
+    const tg = nearestTarget(s, v.side, v.x, v.y, PLAYER.boatGun.range, true, ahead);
+    v.ta = turnToward(v.ta, tg ? Math.atan2(tg.e.y - v.y, tg.e.x - v.x) : v.a, PLAYER.tankTurretTurn * dt);
   } else v.ta = v.a;
   v.cool -= dt;
+  v.cool2 = Math.max(0, v.cool2 - dt);
   if (v.type === 'fpv') {
     // The drone's only weapon is itself.
     if (fire && v.dive === 0 && v.ammo > 0) {
@@ -172,10 +176,10 @@ export function vehicleWeapons(c: Ctx, v: Vehicle, fire: boolean, secondary: boo
     v.ammo--;
     const ca = Math.cos(v.ta);
     const sa = Math.sin(v.ta);
-    if (v.type === 'heli' || v.type === 'jeep') {
+    if (v.type === 'heli' || v.type === 'jeep' || v.type === 'boat') {
       const heli = v.type === 'heli';
-      const g = heli ? PLAYER.heliGun : PLAYER.jeepGun;
-      const a = v.a + (rand(s) - 0.5) * g.spread;
+      const g = heli ? PLAYER.heliGun : v.type === 'boat' ? PLAYER.boatGun : PLAYER.jeepGun;
+      const a = v.ta + (rand(s) - 0.5) * g.spread;
       const h0 = heli ? G + FH - 4 : G + 10;
       shoot(c, {
         side: v.side, kind: 'bullet', x: v.x + ca * g.muzzle, y: v.y + sa * g.muzzle, h0, h1: G + 8,
@@ -208,7 +212,35 @@ export function vehicleWeapons(c: Ctx, v: Vehicle, fire: boolean, secondary: boo
     s.mines.push(m);
     c.ev.push({ type: 'mineLaid', side: v.side, id: m.id, x: m.x, y: m.y });
   }
+  if (secondary && v.type === 'boat' && v.mines > 0 && v.cool2 <= 0) {
+    const g = PLAYER.boatMissile;
+    const tg = missileTarget(s, v);
+    v.mines--;
+    v.cool2 = g.rate;
+    shoot(c, {
+      side: v.side, kind: 'rocket', x: v.x + Math.cos(v.a) * g.muzzle, y: v.y + Math.sin(v.a) * g.muzzle, h0: G + 14,
+      h1: tg ? targetHeight(tg) : G + 12, vx: 0, vy: 0, a: v.a, sp: g.speed, turn: g.turn,
+      target: tg ? tg.e.id : -1, life: g.life, dmg: g.dmg, air: true, big: 0.9, byVehicle: true,
+    });
+    c.ev.push({ type: 'shot', side: v.side, weapon: 'rocket', x: v.x, y: v.y, h: G + 14, a: v.a, byVehicle: true });
+  }
   v.prevSecondary = secondary;
+}
+
+/** What a boat's missile would seek: the nearest hostile thing ahead, flag towers included. */
+export function missileTarget(s: GameState, v: Vehicle): Target | null {
+  const g = PLAYER.boatMissile;
+  let best = nearestTarget(s, v.side, v.x, v.y, g.range, true, v.a, g.cone);
+  let bd = best ? dist(best.e.x, best.e.y, v.x, v.y) : g.range;
+  for (const st of s.structs) {
+    if (st.kind !== 'tower' || st.side === v.side || !st.alive) continue;
+    const d = dist(st.x, st.y, v.x, v.y);
+    if (d < bd && Math.abs(adiff(Math.atan2(st.y - v.y, st.x - v.x), v.a)) < g.cone) {
+      bd = d;
+      best = { k: 'struct', e: st };
+    }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------- defences

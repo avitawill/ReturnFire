@@ -6,6 +6,7 @@ import { adiff, clamp, dist } from '../math';
 import { PLAYER, TILE, VEHICLES } from '../tuning';
 import { findPath, type Mover } from '../world';
 import { moverFor } from '../systems/movement';
+import { homeOf } from '../systems/rules';
 
 export interface NavMemory {
   goalX: number;
@@ -41,10 +42,10 @@ export function steerTo(s: GameState, v: Vehicle, nav: NavMemory, gx: number, gy
   const goalMoved = dist(nav.goalX, nav.goalY, gx, gy) > TILE * 1.5 || Number.isNaN(nav.goalX);
   if (goalMoved || nav.mover !== mover || s.tick - nav.at > REPLAN_TICKS) {
     // Driving over your own pad after leaving it docks the vehicle: route around it unless going home.
-    const sd = s.sides[v.side];
+    const sd = homeOf(s.sides[v.side], v.type);
     const W = s.world.W;
-    const extra = dist(gx, gy, sd.padX, sd.padY) > 80
-      ? (i: number) => (dist(((i % W) + 0.5) * TILE, (Math.floor(i / W) + 0.5) * TILE, sd.padX, sd.padY) < 48 ? 40 : 0)
+    const extra = dist(gx, gy, sd.x, sd.y) > 80
+      ? (i: number) => (dist(((i % W) + 0.5) * TILE, (Math.floor(i / W) + 0.5) * TILE, sd.x, sd.y) < 48 ? 40 : 0)
       : undefined;
     let p = findPath(s.world, v.x, v.y, gx, gy, mover, { extra });
     nav.breaching = false;
@@ -102,7 +103,7 @@ export function unit(dx: number, dy: number): MoveIntent {
  * instead (toward the side it wanted to go). Mutates `it.move`.
  */
 export function guardWater(s: GameState, v: Vehicle, it: Intent) {
-  if (v.type === 'jeep' || VEHICLES[v.type].fly) return;
+  if (v.type === 'jeep' || VEHICLES[v.type].fly || VEHICLES[v.type].sea) return;
   if (Math.hypot(it.move.x, it.move.y) <= PLAYER.deadzone) return;
   const want = Math.atan2(it.move.y, it.move.x);
   const w = s.world;

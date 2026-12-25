@@ -7,7 +7,7 @@ import { adiff, clamp } from '../sim/math';
 import { DT, PLAYER, VEHICLES, type VehicleType } from '../sim/tuning';
 
 /** Turn rates in radians per second: calmer than the sim's limits, which would make the view spin. */
-const RATE: Record<VehicleType, number> = { heli: 1.9, tank: 1.45, launcher: 1.25, jeep: 2, fpv: 2.2 };
+const RATE: Record<VehicleType, number> = { heli: 1.9, tank: 1.45, launcher: 1.25, jeep: 2, fpv: 2.2, boat: 1.5 };
 /** The steered heading may run ahead of the vehicle by this much (online, inputs land a little late). */
 const LEAD = 0.8;
 

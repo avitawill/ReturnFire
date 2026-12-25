@@ -341,6 +341,10 @@ export class PlayerLayer {
         }
         break;
       case 'vehicleSpawned':
+        if (e.side === me && e.vehicle === 'boat') {
+          this.say(msg.boatIntro, 5);
+          break;
+        }
         if (e.side === me && s.time < 2 && !s.survival) this.say(msg.intro(s.sides[me].padX < s.sides[otherSide(me)].padX), 5);
         break;
       case 'waveStart':
@@ -385,8 +389,8 @@ export class PlayerLayer {
     this.hp.className = v.hp < spec.hp * 0.3 ? 'low' : '';
     this.fuel.style.transform = `scaleX(${Math.max(0, v.fuel / spec.fuel)})`;
     this.fuel.className = v.fuel < spec.fuel * 0.25 ? 'low' : '';
-    this.ammo.textContent = String(v.ammo);
-    this.touch.setMines(v.type === 'launcher' ? v.mines : null);
+    this.ammo.textContent = spec.mines ? `${v.ammo} · ${v.type === 'boat' ? he.hud.missile : he.hud.mine} ${v.mines}` : String(v.ammo);
+    this.touch.setMines(spec.mines ? v.mines : null, v.type === 'boat' ? he.hud.missile : he.hud.mine);
     this.minimap.draw(s, time);
   }
 }

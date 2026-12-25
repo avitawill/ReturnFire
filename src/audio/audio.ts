@@ -71,6 +71,7 @@ const MOTORS: Record<VehicleType | UnitKind, MotorSpec> = {
   jeep: veh('jeep', 0.26, [0.6, 1.55]),
   heli: veh('heli', 0.34, [0.94, 1.08]),
   fpv: veh('fpv', 0.2, [0.85, 1.3]),
+  boat: veh('boat', 0.3, [0.62, 1.35]),
   ptank: { loop: 'tank', gain: 0.24, rate: [0.8, 1.3], top: 52, tracks: 0.16 },
   raider: { loop: 'launcher', gain: 0.22, rate: [0.8, 1.35], top: 46, tracks: 0.12 },
   escort: { loop: 'tank', gain: 0.2, rate: [0.85, 1.35], top: 70, tracks: 0.14 },

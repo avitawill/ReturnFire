@@ -75,6 +75,9 @@ export class Minimap {
     const pad = s.sides[me];
     c.fillStyle = '#6f9bd4';
     c.fillRect((pad.padX / TILE) * k - 3, (pad.padY / TILE) * k - 3, 6, 6);
+    // The dock, where boats launch and resupply.
+    c.fillRect((pad.dockX / TILE) * k - 1, (pad.dockY / TILE) * k - 4, 2, 8);
+    c.fillRect((pad.dockX / TILE) * k - 4, (pad.dockY / TILE) * k - 1, 8, 2);
     const blink = Math.sin(time * 8) > 0;
     const ef = s.flags[foe];
     if (ef.state === 'ground' && blink) {

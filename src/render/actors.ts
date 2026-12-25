@@ -10,6 +10,7 @@ import { flagModel, vehicleModel, type VehicleModel, type VehicleModelKind } fro
 
 const UNIT_MODEL: Record<UnitKind, VehicleModelKind> = { ptank: 'ptank', drone: 'drone', raider: 'ptank', gunship: 'heli', boss: 'boss', escort: 'tank', hunter: 'drone' };
 import type { Terrain } from './terrain';
+import { Wake } from './wake';
 
 const G = HEIGHT.ground;
 const FH = HEIGHT.fly;
@@ -26,6 +27,8 @@ interface Pose {
   pitch: number;
 }
 
+/** How high a boat's waterline sits. */
+const SEA_LEVEL = -0.6;
 const MAX_PROJ = 256;
 const MAX_MINES = 32;
 
@@ -48,6 +51,7 @@ export class ActorView {
   private mines: THREE.InstancedMesh;
   private flags: { root: THREE.Group; pennant: THREE.Object3D; ring: THREE.Mesh }[];
   private wakes: THREE.Mesh[];
+  private boatWakes = [new Wake(), new Wake()];
   /** Health bars over enemy vehicles: [background, fill] per side. */
   private bars: { bg: THREE.Sprite; fill: THREE.Sprite; mat: THREE.SpriteMaterial }[] = [];
   /** Sides whose vehicle shows a health bar (the local players' opponents). */
@@ -95,6 +99,7 @@ export class ActorView {
       this.group.add(ring);
       return { ...f, ring };
     });
+    for (const w of this.boatWakes) this.group.add(w.mesh);
     const wakeGeo = new THREE.RingGeometry(11, 14, 28).rotateX(-Math.PI / 2);
     this.wakes = [0, 1].map(() => {
       const w = new THREE.Mesh(wakeGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }));
@@ -113,6 +118,7 @@ export class ActorView {
       const k = v.dive > 0 ? Math.max(0, 1 - v.dive / FPV.diveTime) : 1;
       return G + spec.alt * k;
     }
+    if (spec.sea) return SEA_LEVEL;
     if (v.sink > 0) return -2 - v.sink * 16;
     if (v.wet) return -3;
     return Math.max(1, this.terrain.heightAt(v.x, v.y));
@@ -191,6 +197,8 @@ export class ActorView {
       for (const t of VEHICLE_TYPES) this.commander[side][t].root.visible = !!v && v.type === t;
       this.wakes[side].visible = false;
       this.updateBar(side, v, v ? this.vehicleY(v) : 0);
+      const afloat = v && VEHICLES[v.type].sea ? v : null;
+      this.boatWakes[side].update(dt, afloat && { x: afloat.x, y: afloat.y, a: afloat.a, speed: Math.max(0, this.poses[side].pitch) });
       if (!v) continue;
       const m = this.commander[side][v.type];
       const y = this.vehicleY(v);
@@ -207,7 +215,8 @@ export class ActorView {
         m.root.rotation.x = 0;
         m.root.rotation.z = v.sink * 0.35;
       } else {
-        this.slope(v.x, v.y, v.a, m.root);
+        if (VEHICLES[v.type].sea) this.ride(m.root, v, pose, time);
+        else this.slope(v.x, v.y, v.a, m.root);
       }
       if (m.turret) m.turret.rotation.y = -(v.ta - v.a);
       if (m.rotor) m.rotor.rotation.y += dt * 28;
@@ -306,6 +315,15 @@ export class ActorView {
     const tx = Math.floor(x / TILE);
     const ty = Math.floor(y / TILE);
     return tx < 0 || ty < 0 || tx >= w.W || ty >= w.H ? Tile.Water : w.tiles[ty * w.W + tx];
+  }
+
+  /** A boat on the swell: the bow lifts with speed and slaps the waves, and it leans into turns. */
+  private ride(obj: THREE.Object3D, v: Vehicle, pose: Pose, time: number) {
+    const k = Math.max(0, pose.pitch);
+    const chop = Math.sin(time * 9 + v.x * 0.05) * 0.035 * k;
+    obj.position.y += Math.sin(time * 1.7) * 0.5 + k * 1.2 + Math.abs(Math.sin(time * 5.5)) * 1.1 * k;
+    obj.rotation.z = Math.sin(time * 1.3) * 0.02 + k * 0.1 + chop;
+    obj.rotation.x = Math.sin(time * 1.05 + 1) * 0.035 + pose.bank * 0.3 * k;
   }
 
   /** Tilt a ground vehicle to follow the terrain slope. */

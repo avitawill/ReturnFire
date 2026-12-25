@@ -12,7 +12,7 @@ import { noiseTexture } from './textures';
 const G = HEIGHT.ground;
 
 /** 0 = fire (additive), 1 = dark smoke, 2 = light dust/steam, 3 = spark (additive, falls). */
-type PK = 0 | 1 | 2 | 3;
+type PK = 0 | 1 | 2 | 3 | 4;
 interface Particle {
   x: number;
   y: number;
@@ -176,6 +176,11 @@ class ParticleCloud {
         b = r * 0.93;
         a = 0.8 * Math.min(1, t * 1.5) * Math.min(1, (1 - t) * 8 + 0.3);
         sz = q.r * (2.2 + (1 - t) * 4.2);
+      } else if (q.k === 4) {
+        // Sea spray.
+        r = gc = b = 1.5;
+        a = 0.8 * t;
+        sz = q.r * (1.2 + (1 - t) * 1.8);
       } else {
         r = 0.62;
         gc = 0.55;
@@ -409,7 +414,18 @@ export class Effects {
         }
       for (const sd of s.sides) {
         const v = sd.vehicle;
-        if (!v || VEHICLES[v.type].fly || v.wet || v.throttle < 0.2) continue;
+        if (v && VEHICLES[v.type].sea && v.throttle > 0.4 && Math.random() < 0.4 + 0.6 * this.opts.density) {
+          // The bow throws spray to both sides.
+          const ca = Math.cos(v.a);
+          const sa = Math.sin(v.a);
+          for (const o of [-1, 1, -1, 1]) {
+            const out = 26 + Math.random() * 26;
+            const on = 60 + Math.random() * 40;
+            this.add({ x: v.x + ca * 13 - sa * 5 * o, y: v.y + sa * 13 + ca * 5 * o, h: 2, vx: ca * on - sa * out * o, vy: sa * on + ca * out * o, vh: 22 + Math.random() * 22, life: 0.42, max: 0.42, r: 0.7 + Math.random() * 0.8, k: 4 });
+          }
+          continue;
+        }
+        if (!v || VEHICLES[v.type].fly || VEHICLES[v.type].sea || v.wet || v.throttle < 0.2) continue;
         if (Math.random() < 0.45 * this.opts.density)
           this.add({ x: v.x - Math.cos(v.a) * 12, y: v.y - Math.sin(v.a) * 12, h: Math.max(1, this.terrain.heightAt(v.x, v.y)) + 3, vh: 14, vx: 0, vy: 0, life: 0.6, max: 0.6, r: 3.5, k: 2 });
       }
@@ -425,6 +441,7 @@ export class Effects {
       q.y += q.vy * dt;
       q.h += q.vh * dt;
       if (q.k === 3) q.vh -= 380 * dt;
+      else if (q.k === 4) q.vh -= 130 * dt;
       const damp = Math.pow(0.94, dt * 60);
       q.vx *= damp;
       q.vy *= damp;
@@ -484,7 +501,7 @@ export class Effects {
     // Far puffs first, so near ones cover them.
     this.parts.sort((a, b) => a.y - b.y);
     this.fire.write(this.parts, (p) => p.k === 0 || p.k === 3);
-    this.smoke.write(this.parts, (p) => p.k === 1 || p.k === 2);
+    this.smoke.write(this.parts, (p) => p.k === 1 || p.k === 2 || p.k === 4);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();

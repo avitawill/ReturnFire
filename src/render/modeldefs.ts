@@ -379,6 +379,83 @@ function fpv(p: Palette): PartDef[] {
   ];
 }
 
+/** Missile boat: a planing hull, a wheelhouse, a gun on the foredeck and two missile racks aft. */
+function boat(p: Palette): PartDef[] {
+  const h = builder('paint');
+  const wreck = isWreck(p);
+  const DECK = wreck ? p.d : '#6f7a7e';
+  const GREY = wreck ? p.b : '#8b979c';
+  const GREY_L = wreck ? p.l : '#a7b2b5';
+  // Hull lofted from bow to transom: a sharp flared bow over a deep V.
+  const plan: [number, number][] = [[-21, -7], [-8, -8], [8, -7], [17, -4], [25, 0], [17, 4], [8, 7], [-8, 8], [-21, 7]];
+  const at = (k: number, w: number, dx = 0): [number, number][] => plan.map(([x, z]) => [x * k + dx, z * w]);
+  const lay = (s: [number, number][], y: number, t: number, c: string, o = {}) => h.prism(s, t, c, 0, y, 0, { rx: -Math.PI / 2, ...o });
+  lay(at(0.8, 0.5, -2.6), -1.6, 3, p.d);
+  lay(at(0.9, 0.78, -1.4), 0.8, 2.6, p.d);
+  lay(at(0.97, 0.94, -0.4), 3, 2.4, p.b);
+  lay(plan, 5, 2, p.b);
+  lay(at(1.012, 1.03), 5.7, 0.7, p.l);
+  lay(at(0.95, 0.88), 6.2, 0.5, DECK);
+  // Spray rails, bow number panels and rubbing strake.
+  for (const s of [-1, 1]) {
+    h.box(26, 0.7, 0.9, p.l, -6, 2.6, s * 6.9);
+    h.box(7, 1.7, 0.4, '#e9e4d2', 11.4, 4.7, s * 5.9, { ry: s * 0.32 });
+    // Guard rails round the bow.
+    for (const [x, z] of [[4, 6.4], [9.5, 5.6], [14.5, 4.2], [19, 2.4]]) h.cyl(0.16, 0.16, 2.6, 5, METAL, x, 7.7, s * z);
+    h.box(15.6, 0.2, 0.2, METAL, 11.8, 8.9, s * 4.5, { ry: s * 0.26 });
+    // Launch rails aft, two canisters a side, angled up and slightly out.
+    const rack = builder('paint');
+    for (const dy of [0, 3.5]) {
+      rack.box(14, 3.1, 3.1, dy ? GREY_L : GREY, 0, dy, 0);
+      rack.box(0.7, 3.5, 3.5, p.d, 5.4, dy, 0);
+      rack.box(0.7, 3.5, 3.5, p.d, -5.4, dy, 0);
+      rack.brick(0.3, 2.4, 2.4, OPENING, 7, dy, 0);
+      if (!wreck) rack.cone(0.95, 1.9, 10, '#c4452e', 7.7, dy, 0, { rz: -Math.PI / 2 });
+    }
+    const g = rack.build();
+    g.rotateZ(0.26);
+    g.rotateY(-s * 0.12);
+    g.translate(-12, 9.6, s * 5);
+    h.add(g, null, 0, 0, 0);
+    h.box(8, 2.2, 1.2, GUN, -12.6, 7.3, s * 5);
+    // Outdrives, exhausts and a life ring.
+    h.box(4.4, 4.6, 2.6, GUN, -22.6, 3.4, s * 3.8);
+    h.cyl(1.6, 1.6, 0.6, 12, METAL, -24.4, 0.4, s * 3.8, 'x');
+    h.cyl(0.8, 0.8, 1.2, 10, OPENING, -21.4, 5.4, s * 5.6, 'x');
+    h.torus(1.3, 0.42, wreck ? p.d : '#e2672f', -1.4, 10.6, s * 4.75, {}, 14);
+  }
+  // Wheelhouse with raked windscreen, side windows, roof and flying bridge.
+  h.prism([[-6.6, 6.4], [6.6, 6.4], [3.6, 12.6], [-6, 12.6]], 9, GREY, 0, 0, 0, {}, 0.5);
+  for (const z of [-2.8, 0, 2.8]) h.brick(0.4, 3, 2.3, OPENING, 4.95, 10.2, z, { rz: 0.45 });
+  for (const s of [-1, 1]) for (const x of [-3.6, 0.6]) h.brick(3, 2.4, 0.3, OPENING, x, 10.5, s * 4.5);
+  h.box(12, 0.7, 10, GREY_L, -1.4, 12.9, 0);
+  h.box(0.6, 2.4, 8, p.b, 3.4, 14.2, 0, { rz: 0.3 });
+  for (const s of [-1, 1]) h.box(6, 1.6, 0.5, p.b, 0.2, 13.9, s * 4);
+  // Mast: radar bar, dome, lights, aerials.
+  for (const s of [-1, 1]) h.cyl(0.35, 0.45, 9, 6, GUN, -5.4, 17, s * 1.7, 'y', { rx: -s * 0.14 });
+  h.box(1.4, 0.6, 3.4, GUN, -5.4, 21.2, 0);
+  h.cyl(1.7, 1.9, 1.6, 14, wreck ? p.d : BONE, -5.4, 22.3, 0);
+  if (!wreck) {
+    h.cyl(0.12, 0.18, 10, 5, GUN, -7.4, 18, -3.8);
+    h.cyl(0.5, 0.5, 0.7, 8, LAMP, 4.2, 13.6, 0, 'x');
+  }
+  // Engine hatch, bollards, anchor winch.
+  h.box(7, 0.8, 5.4, p.d, -16, 6.9, 0);
+  for (let k = 0; k < 4; k++) h.brick(1, 0.3, 4.4, OPENING, -18.4 + k * 1.7, 7.4, 0);
+  h.cyl(0.8, 0.8, 1.8, 10, GUN, 19.4, 7, 0, 'z');
+  // Remote gun mount on the foredeck.
+  const t = builder();
+  t.cyl(2.7, 3, 1.2, 18, p.d, 0, 0.4, 0);
+  t.prism([[-2.8, 0], [2.6, 0], [3, 1.7], [1.4, 3.2], [-2.4, 3.2]], 4, p.b, 0, 1, 0, {}, 0.4);
+  for (const z of [-0.8, 0.8]) t.cyl(0.4, 0.45, 8, 8, GUN, 6, 2.7, z, 'x');
+  t.box(1.8, 1.5, 1.4, BRASS, -0.6, 2.4, 2.4);
+  t.sphere(0.8, OPENING, 1.2, 4.4, -1, {}, 10, 6);
+  return [
+    { name: 'hull', geo: h.build(), material: 'satin' },
+    { name: 'turret', geo: t.build(), material: 'satin', at: [11, 6.4, 0] },
+  ];
+}
+
 /** The survival boss: a battleship with two gun turrets (only the forward one turns). */
 function battleship(p: Palette): PartDef[] {
   const h = builder('paint');
@@ -843,6 +920,7 @@ export function allModels(): ModelDef[] {
     out.push({ id: `launcher.${v}`, parts: launcher(p), bake: 8, dusty: true });
     out.push({ id: `jeep.${v}`, parts: jeep(p), bake: 7, dusty: true });
     out.push({ id: `heli.${v}`, parts: heli(p), bake: 7 });
+    out.push({ id: `boat.${v}`, parts: boat(p), bake: 6 });
   }
   for (const v of ['0', '1'] as const) {
     const p = PALETTES[v];

@@ -86,6 +86,7 @@ export class WorldView {
     this.group.add(this.sea.mesh);
 
     this.buildTreesAndBridges();
+    this.buildDocks();
     if (density > 0) {
       this.buildScatter();
       this.buildGrass(density);
@@ -341,6 +342,56 @@ export class WorldView {
       f.root.position.set(sd.padX + 40 * dir, G, sd.padY + 50 * dir);
       this.group.add(f.root);
       this.homeFlags.push(f.root);
+    }
+  }
+
+  /** A jetty from the beach to where the boats lie, with buoys marking the berth. */
+  private buildDocks() {
+    const { W, H, tiles } = this.state.world;
+    for (const side of [0, 1] as Side[]) {
+      const sd = this.state.sides[side];
+      const p = PALETTES[side];
+      // Nearest dry land.
+      let lx = sd.dockX;
+      let ly = sd.dockY;
+      let bd = Infinity;
+      for (let i = 0; i < W * H; i++) {
+        if (tiles[i] === Tile.Water || tiles[i] === Tile.Bridge) continue;
+        const x = ((i % W) + 0.5) * TILE;
+        const y = (Math.floor(i / W) + 0.5) * TILE;
+        const d = Math.hypot(x - sd.dockX, y - sd.dockY);
+        if (d < bd) {
+          bd = d;
+          lx = x;
+          ly = y;
+        }
+      }
+      // Built along +x from the berth to the shore, then turned into place.
+      const b = new ModelBuilder({}, 'cloth');
+      const near = 17;
+      const far = bd + 6;
+      for (let x = near + 5; x < far; x += 5) b.box(4.6, 1.5, 15, ['#8d6d48', '#7d5f3d', '#96764f'][Math.round(x / 5) % 3], x, 0.1 * (Math.round(x) % 2), 0);
+      // The head runs along the moored boat.
+      for (let k = 0; k < 12; k++) b.box(11, 1.5, 4.6, ['#96764f', '#8d6d48', '#7d5f3d'][k % 3], near, 0.05, -27.5 + k * 5);
+      for (const z of [-28, -10, 10, 28]) {
+        b.cyl(1.7, 2, 20, 10, '#4d3a25', near - 5, -5, z);
+        b.cyl(1.9, 1.9, 0.8, 10, p.l, near - 5, 5.2, z);
+        b.torus(2.4, 0.9, '#26292b', near - 6, 0.4, z + 3, { ry: Math.PI / 2 }, 12);
+      }
+      for (let x = near + 14; x < far; x += 18) for (const z of [-7, 7]) b.cyl(1.4, 1.8, 18, 8, '#4d3a25', x, -7, z);
+      b.box(6, 5, 5, '#6d6a48', near + 1, 3.2, -20).box(4.4, 4, 4.4, '#7a5836', near + 1, 2.8, -14).cyl(1.7, 1.7, 5, 12, '#a33d2a', near + 1, 3.2, 20);
+      b.cyl(0.4, 0.5, 14, 8, '#34383b', near + 3, 7, 26).box(3.4, 0.6, 1, '#34383b', near + 1.6, 14, 26).box(1.8, 0.7, 1.4, '#fff0c0', near + 0.2, 13.5, 26);
+      const m = mesh(b.build(), MATERIALS.matte, true);
+      m.receiveShadow = true;
+      m.position.set(sd.dockX, G - 1.2, sd.dockY);
+      m.rotation.y = -Math.atan2(ly - sd.dockY, lx - sd.dockX);
+      this.group.add(m);
+      const buoys = new ModelBuilder({}, 'paint');
+      for (const z of [-34, 34]) buoys.cyl(2.6, 3.2, 3, 14, p.b, -22, 1, z).cone(2.2, 5, 12, p.l, -22, 5, z).sphere(0.9, '#fff0c0', -22, 7.8, z, {}, 10, 6);
+      const o = mesh(buoys.build(), MATERIALS.satin, true);
+      o.position.set(sd.dockX, 0, sd.dockY);
+      o.rotation.y = m.rotation.y;
+      this.group.add(o);
     }
   }
 

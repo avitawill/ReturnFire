@@ -42,6 +42,18 @@ export const TUNES: Record<VehicleType, Tune> = {
   launcher: { u: 0.22, acc: 0.92, min: 0.085, play: ['low'], voices: ['B2 C#3 D3 E3 F#3 D3 F#3:2 F3 C#3 F3:2 E3 C3 E3:2 B2 C#3 D3 E3 F#3 D3 F#3 B3 A3 F#3 D3 F#3 A3:4'] },
   jeep: { u: 0.075, play: ['strings'], voices: [(BEE + BEE + BEE2 + BEE2).trim()] },
   tank: { u: 0.13, drum: true, play: ['low', 'brass'], voices: ['G2 G2 G2 G2:3 G2:3 G2:1.5 G2:1.5 G2:3', 'G3:30 D4:30 C#4:30'] },
+  // "The Sailor's Hornpipe" (traditional, 18th century).
+  boat: {
+    u: 0.115,
+    play: ['strings', 'low'],
+    drum: true,
+    voices: [
+      'G5 G4 G4 D5:.5 C5:.5 B4 G5 G5 B5:.5 G5:.5 A5 A4 A4 E5:.5 D5:.5 C5 A5 A5 C6:.5 A5:.5 ' +
+        'G5:.5 B5:.5 A5:.5 G5:.5 F#5:.5 A5:.5 G5:.5 F#5:.5 E5:.5 D5:.5 C5:.5 B4:.5 C5 E5:.5 C5:.5 ' +
+        'B4:.5 D5:.5 C5:.5 A4:.5 G4 G4 G4 D4 G4:2',
+      'G2 D3 G2 D3 G2 D3 G2 D3 D3 A2 D3 A2 D3 A2 D3 A2 G2 D3 D3 A2 C3 G2 C3 G2 G2 D3 G2 D3 G2 D2 G2:2',
+    ],
+  },
   // Rossini, William Tell Overture: the finale gallop (public domain).
   fpv: {
     u: 0.11,

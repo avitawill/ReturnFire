@@ -20,6 +20,7 @@ export function pass(c: Ctx, x: number, y: number, mover: Mover): boolean {
   const i = ty * w.W + tx;
   if (w.block[i]) return false;
   const t = w.tiles[i];
+  if (mover === 'boat') return t === Tile.Water;
   if (t === Tile.Water) return mover !== 'ptank';
   if (t === Tile.Tree) {
     if (mover === 'jeep') return false;
@@ -34,7 +35,7 @@ export function canStand(c: Ctx, x: number, y: number, r: number, mover: Mover):
   return pass(c, x - q, y - q, mover) && pass(c, x + q, y - q, mover) && pass(c, x - q, y + q, mover) && pass(c, x + q, y + q, mover);
 }
 
-export const moverFor = (v: Vehicle): Mover => (v.type === 'jeep' ? 'jeep' : 'heavy');
+export const moverFor = (v: Vehicle): Mover => (v.type === 'jeep' ? 'jeep' : VEHICLES[v.type].sea ? 'boat' : 'heavy');
 
 /** Moves a commander vehicle. Returns false if the vehicle was lost this tick. */
 export function moveVehicle(c: Ctx, v: Vehicle, intent: Intent): boolean {
@@ -91,7 +92,7 @@ export function moveVehicle(c: Ctx, v: Vehicle, intent: Intent): boolean {
     }
     sp *= PLAYER.noFuelSpeed;
   }
-  v.wet = !spec.fly && tileAt(s.world, v.x, v.y) === Tile.Water;
+  v.wet = !spec.fly && !spec.sea && tileAt(s.world, v.x, v.y) === Tile.Water;
   if (v.wet) sp *= PLAYER.waterSpeed;
   if (v.wet && v.type !== 'jeep') {
     v.sink = dt;
@@ -103,6 +104,7 @@ export function moveVehicle(c: Ctx, v: Vehicle, intent: Intent): boolean {
     v.a += clamp(d, -spec.turn * dt, spec.turn * dt);
     const g = intent.gear === 'reverse' ? -PLAYER.reverseSpeed : intent.gear === 'pivot' ? 0 : 1;
     const f = Math.max(0, Math.cos(d)) * m * sp * dt * g;
+    let held = false;
     const nx = v.x + Math.cos(v.a) * f;
     const ny = v.y + Math.sin(v.a) * f;
     if (spec.fly) {
@@ -110,11 +112,19 @@ export function moveVehicle(c: Ctx, v: Vehicle, intent: Intent): boolean {
       v.y = clamp(ny, 20, s.world.H * TILE - 20);
     } else {
       const mv = moverFor(v);
-      if (canStand(c, nx, v.y, spec.radius, mv)) v.x = nx;
-      if (canStand(c, v.x, ny, spec.radius, mv)) v.y = ny;
+      // A boat is long: going ahead, its bow needs water too.
+      const bx = Math.cos(v.a) * PLAYER.bow;
+      const by = Math.sin(v.a) * PLAYER.bow;
+      const free = (x: number, y: number) => canStand(c, x, y, spec.radius, mv) && (!spec.sea || g < 0 || canStand(c, x + bx, y + by, 4, mv));
+      const x0 = v.x;
+      const y0 = v.y;
+      if (free(nx, v.y)) v.x = nx;
+      if (free(v.x, ny)) v.y = ny;
+      held = !!spec.sea && v.x === x0 && v.y === y0;
     }
     v.steer = clamp(d * 1.5, -1, 1);
-    v.throttle = m * g;
+    // Nosed against the shore, a boat makes no wake.
+    v.throttle = held ? 0 : m * g;
   } else {
     v.steer = 0;
     v.throttle = 0;
