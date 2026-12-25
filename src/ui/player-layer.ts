@@ -1,6 +1,7 @@
 // Everything drawn over one player's viewport: HUD, minimap, messages, touch
 // controls and the vehicle bay.
 
+import type { View } from '../render/pov';
 import { he } from '../i18n/he';
 import { TouchDevice } from '../input/touch';
 import { otherSide, type EndReason, type GameState, type ShopItem, type Side } from '../sim/entities';
@@ -37,7 +38,7 @@ export class PlayerLayer {
   private ammo: HTMLElement;
   private toast: HTMLDivElement;
   private viewBtn: HTMLButtonElement;
-  private pov = false;
+  private view: View = 'top';
   /** Seat view dressing: crosshair, drone goggles, hit flash. */
   private scope: HTMLDivElement;
   private sight: HTMLDivElement;
@@ -113,8 +114,7 @@ export class PlayerLayer {
     this.viewBtn.dataset.action = 'view';
     this.viewBtn.setAttribute('aria-label', he.hud.view);
     this.viewBtn.title = `${he.hud.view} (V)`;
-    this.viewBtn.textContent = 'POV';
-    // Released focus, so Space keeps firing instead of pressing the button again.
+        // Released focus, so Space keeps firing instead of pressing the button again.
     this.viewBtn.addEventListener('click', () => {
       this.viewBtn.blur();
       this.cb.view();
@@ -195,11 +195,12 @@ export class PlayerLayer {
     this.sound.setAttribute('aria-pressed', String(on));
   }
 
-  setView(pov: boolean, announce = false) {
-    this.pov = pov;
-    this.minimap.heading = pov;
-    this.viewBtn.setAttribute('aria-pressed', String(pov));
-    if (announce) this.say(pov ? he.msg.povOn : he.msg.povOff, 2.5);
+  setView(view: View, announce = false) {
+    this.view = view;
+    this.minimap.heading = view !== 'top';
+    this.viewBtn.dataset.view = view;
+    this.viewBtn.textContent = he.hud.views[view];
+    if (announce) this.say(he.msg.view[view], 2.5);
   }
 
   /** Crosshair position in the view (0..1), or null when there is none. */
@@ -309,7 +310,7 @@ export class PlayerLayer {
     const msg = he.msg;
     switch (e.type) {
       case 'vehicleHit':
-        if (e.side === me && this.pov) {
+        if (e.side === me && this.view !== 'top') {
           this.scope.classList.remove('hit');
           void this.scope.offsetWidth;
           this.scope.classList.add('hit');
@@ -372,8 +373,8 @@ export class PlayerLayer {
       this.survival.update(s);
     }
     const v = s.sides[this.side].vehicle;
-    this.scope.hidden = !this.pov || !v || this.bayOpen;
-    this.scope.classList.toggle('goggles', v?.type === 'fpv');
+    this.scope.hidden = this.view === 'top' || !v || this.bayOpen;
+    this.scope.classList.toggle('goggles', this.view === 'seat' && v?.type === 'fpv');
     if (!v && !this.hud.hidden) {
       this.hud.hidden = true;
       this.touch.setVisible(false);

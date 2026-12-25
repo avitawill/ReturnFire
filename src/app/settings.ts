@@ -2,6 +2,7 @@
 
 import type { Difficulty } from '../sim/ai/commander';
 import type { Quality } from '../render/renderer';
+import { VIEWS, type View } from '../render/pov';
 
 export interface Settings {
   difficulty: Difficulty;
@@ -9,8 +10,8 @@ export interface Settings {
   map: string;
   /** Seed for the random map (shown to the player so a map can be replayed). */
   randomSeed: number;
-  /** Last view used: overhead, or from inside the vehicle. */
-  view: 'top' | 'pov';
+  /** Last view used: overhead, behind the vehicle, or inside it. */
+  view: View;
 }
 
 const KEY = 'mivtza.settings';
@@ -28,7 +29,9 @@ export function loadSettings(): Settings {
       if (['easy', 'medium', 'hard'].includes(raw.difficulty)) base.difficulty = raw.difficulty;
       if (['low', 'medium', 'high'].includes(raw.quality)) base.quality = raw.quality;
       if (typeof raw.map === 'string') base.map = raw.map;
-      if (['top', 'pov'].includes(raw.view)) base.view = raw.view;
+      if (VIEWS.includes(raw.view)) base.view = raw.view;
+      // The seat used to be the only other view; the chase camera is the better default.
+      else if (raw.view === 'pov') base.view = 'chase';
       if (Number.isInteger(raw.randomSeed)) base.randomSeed = raw.randomSeed;
     }
   } catch {

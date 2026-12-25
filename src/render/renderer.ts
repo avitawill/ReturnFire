@@ -10,7 +10,7 @@ import { LOAD_STEPS } from './autodetail';
 import { FollowCamera } from './camera';
 import { Effects } from './effects';
 import { usePlainMaterials } from './build';
-import { POV_FAR, PovView, povSky } from './pov';
+import { POV_FAR, PovView, povSky, type View } from './pov';
 import { sightPoint } from '../sim/systems/aim';
 import { SUN_DIR, skyEnvironment } from './env';
 import { PostPipeline, type PostView } from './post';
@@ -46,8 +46,8 @@ export interface ViewSpec {
   side: Side;
   /** Seconds since the laughing skull appeared in this view, or null. */
   skull?: number | null;
-  /** Look out from inside the vehicle. */
-  pov?: boolean;
+  /** Which camera (default: overhead). */
+  view?: View;
   /** Viewport in CSS pixels, origin top-left. */
   x: number;
   y: number;
@@ -245,7 +245,7 @@ export class GameRenderer {
       const shake = this.effects.shakeAt(cam.x, cam.y);
       const { tx, tz, D } = cam.update(dt, target, shake);
       const seat = this.seats[v.side];
-      seat.update(cam.camera, dt, !!v.pov && !orbit, veh, this.actors.vehicleRoot(v.side), shake, this.reducedMotion);
+      seat.update(cam.camera, dt, s, orbit ? 'top' : (v.view ?? 'top'), veh, this.actors.vehicleRoot(v.side), shake, this.reducedMotion);
       const k = seat.blend;
       const fog = this.scene.fog as THREE.Fog;
       fog.near = lerp(D * 1.25, 420, k);
@@ -283,7 +283,7 @@ export class GameRenderer {
       drawView(v, this.scene, cam.camera, true);
       if (marker) marker.visible = marked;
       let sight: { x: number; y: number; locked: boolean } | null = null;
-      if (k === 1 && veh && v.pov && veh.sink === 0) {
+      if (k === 1 && veh && v.view && v.view !== 'top' && veh.sink === 0) {
         const p = sightPoint(s, veh);
         _f.set(p.x, p.h, p.y).project(cam.camera);
         // Right underneath the vehicle counts as behind the eye: show it at the bottom.

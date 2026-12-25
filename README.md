@@ -17,6 +17,7 @@ Seven hand-made maps plus random ones. Installable on Windows, Android and iPhon
 
 ![Enemy base](docs/screenshots/base.jpg)
 ![Battle](docs/screenshots/battle.jpg)
+![Chase camera](docs/screenshots/chase-tank.jpg)
 ![Seat view from the drone](docs/screenshots/pov-drone.jpg)
 
 ## Run it
@@ -77,11 +78,11 @@ to be told to accept it: repository *Settings* > *Pages* > *Build and deployment
 | Drive | Arrows or WASD | WASD / Arrows | Left stick or D-pad | Drag on the left of the screen |
 | Fire | Space (or J) | F / Enter | A, RT or RB | **אש** button |
 | Mine (launcher) | M or E | G / . (period) | B, X, LT or LB | **מוקש** button |
-| Seat view on/off | V | V / , (comma) | Y | **POV** button |
+| Next camera (overhead, behind, inside) | V | V / , (comma) | Y | Camera button under pause |
 | Pause | Esc or P | Esc / P | Start | — |
 | Survival shop / Armageddon | B / N | — | — | **חנות** / **הפעלת ארמגדון** buttons |
 
-Driving is screen-relative: up is always north. In the seat view it is relative to the vehicle: left and
+Driving is screen-relative: up is always north. In the other two cameras it is relative to the vehicle: left and
 right turn it, up drives, down reverses. Menus work with mouse, touch, Tab/Enter, or a gamepad
 (stick or D-pad to move, A to choose, B to go back from pause).
 
@@ -125,7 +126,7 @@ src/sim/      pure game logic: fixed 60 Hz step(state, intents, dt), seeded RNG,
   ai/         AI commander and path following
   systems/    movement, combat, units, raids (alarm drones), rules
 src/render/   Three.js scene built from sim state and events
-src/audio/    Web Audio: synthesised effects, music channels, the skull's laugh
+src/audio/    Web Audio: effects, engines, music channels, the skull's laugh
 src/input/    keyboard, gamepad, touch -> one Intent per player
 src/ui/       menus, HUD, minimap (plain DOM + CSS)
 src/i18n/     all player-facing text (Hebrew)

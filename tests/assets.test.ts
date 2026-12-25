@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MUSIC_FILES } from '../src/audio/audio';
+import { MUSIC_FILES, SFX_FILES } from '../src/audio/audio';
 
 const ROOT = join(__dirname, '..');
 const walk = (dir: string): string[] =>
@@ -22,8 +22,8 @@ describe('assets', () => {
       expect(cells.length, `${f} row needs what/source/licence`).toBeGreaterThanOrEqual(4);
     }
   });
-  it('every music file the code expects is shipped', () => {
+  it('every sound file the code expects is shipped', () => {
     const files = walk(join(ROOT, 'public'));
-    for (const f of Object.values(MUSIC_FILES)) expect(files).toContain(join('public', 'audio', f!));
+    for (const f of [...Object.values(MUSIC_FILES), ...Object.values(SFX_FILES).flatMap((o) => o.files)]) expect(files).toContain(join('public', 'audio', ...f.split('/')));
   });
 });

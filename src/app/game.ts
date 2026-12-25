@@ -1,7 +1,8 @@
 // The client: menus, match setup, the fixed-step loop, and fan-out of sim
 // events to the renderer, audio and UI.
 
-import { AudioEngine } from '../audio/audio';
+import { VIEWS, type View } from '../render/pov';
+import { AudioEngine, type Motor } from '../audio/audio';
 import { connectedPads, GamepadDevice } from '../input/gamepad';
 import { DEFAULT_KEYS, KeyboardDevice, type KeyScheme } from '../input/keyboard';
 import { PlayerInput } from '../input/player-input';
@@ -102,7 +103,7 @@ export class Game {
   private begun = false;
   private deadT: Record<Side, number> = { 0: 0, 1: 0 };
   /** Which sides look out from inside their vehicle. */
-  private pov: Record<Side, boolean> = { 0: false, 1: false };
+  private view: Record<Side, View> = { 0: 'top', 1: 'top' };
   private skullT: Record<Side, number | null> = { 0: null, 1: null };
   /** The last vehicle was a drone spent on purpose: no skull for that. */
   private spent: Record<Side, boolean> = { 0: false, 1: false };
@@ -310,8 +311,8 @@ export class Game {
         players,
       );
       layer.setSound(!this.audio.muted);
-      this.pov[side] = s.view === 'pov';
-      layer.setView(this.pov[side]);
+      this.view[side] = s.view;
+      layer.setView(s.view);
       layer.el.addEventListener('pointerdown', () => this.skipSkull(side));
       this.layers.push(layer);
       this.inputs.push(new PlayerInput([...devices[i], layer.touch]));
@@ -350,13 +351,14 @@ export class Game {
     for (const l of this.layers) l.openBay('start', this.state);
   }
 
-  /** Switches a player between the overhead view and the vehicle's seat. */
+  /** Next view for a player: overhead, behind the vehicle, inside it. */
   toggleView(side: Side) {
     const l = this.layerOf(side);
     if (!l || l.bayOpen) return;
-    this.pov[side] = !this.pov[side];
-    l.setView(this.pov[side], true);
-    this.settings.view = this.pov[side] ? 'pov' : 'top';
+    const next = VIEWS[(VIEWS.indexOf(this.view[side]) + 1) % VIEWS.length];
+    this.view[side] = next;
+    l.setView(next, true);
+    this.settings.view = next;
     saveSettings(this.settings);
   }
 
@@ -576,7 +578,14 @@ export class Game {
     for (const l of this.layers) l.update(dt, this.state, this.time);
     this.updateBays(dt);
     this.updateFx(dt);
-    this.audio.update(this.layers.map((l) => ({ side: l.side, x: this.renderer.cameras[l.side]?.x ?? 0, y: this.renderer.cameras[l.side]?.y ?? 0 })));
+    this.audio.update(
+      this.layers.map((l) => {
+        const cam = this.renderer.cameras[l.side];
+        const v = this.view[l.side] === 'top' ? null : this.state.sides[l.side].vehicle;
+        return { side: l.side, x: cam?.x ?? 0, y: cam?.y ?? 0, a: v ? v.a : -Math.PI / 2 };
+      }),
+      this.running && this.state.winner === -1 ? this.motors() : [],
+    );
     const orbit = this.phase === 'menu' || this.layers.every((l) => l.mode === 'start' || l.mode === 'win');
     this.renderer.draw(dt, this.time, this.views(), orbit);
     for (const l of this.layers) l.setSight(this.renderer.sights[l.side]);
@@ -614,6 +623,17 @@ export class Game {
     this.banner.textContent = he.online.lagging;
   }
 
+  /** Everything with an engine running, for the audio. */
+  private motors(): Motor[] {
+    const out: Motor[] = [];
+    for (const side of [0, 1] as Side[]) {
+      const v = this.state.sides[side].vehicle;
+      if (v && v.sink === 0) out.push({ id: `v${v.id}`, kind: v.type, x: v.x, y: v.y, own: !!this.layerOf(side) });
+    }
+    for (const u of this.state.units) if (u.hp > 0) out.push({ id: `u${u.id}`, kind: u.kind, x: u.x, y: u.y, own: false });
+    return out;
+  }
+
   private layerOf(side: Side) {
     return this.layers.find((l) => l.side === side);
   }
@@ -623,9 +643,9 @@ export class Game {
     return i >= 0 ? this.inputs[i] : undefined;
   }
 
-  /** Set when `side` steers from inside its vehicle. */
+  /** Set when `side` has a view that turns with its vehicle, so steering is relative to it. */
   private seatOf(side: Side) {
-    return this.pov[side] ? { vehicle: this.state.sides[side].vehicle, tick: this.state.tick } : undefined;
+    return this.view[side] !== 'top' ? { vehicle: this.state.sides[side].vehicle, tick: this.state.tick } : undefined;
   }
 
   private intentFor(side: Side): Intent {
@@ -764,7 +784,7 @@ export class Game {
   private views(): ViewSpec[] {
     const rects = this.rects();
     if (this.phase !== 'play') return [{ side: 0, ...rects[0] }];
-    return this.layers.map((l, i) => ({ side: l.side, ...rects[i], skull: this.skullT[l.side], pov: this.pov[l.side] }));
+    return this.layers.map((l, i) => ({ side: l.side, ...rects[i], skull: this.skullT[l.side], view: this.view[l.side] }));
   }
 
   resize() {

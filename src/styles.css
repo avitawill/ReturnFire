@@ -176,8 +176,8 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .pause-btn:hover { border-color: var(--paper); }
 #game.split .pause-btn { width: 36px; height: 36px; }
 .hud-buttons { display: flex; flex-direction: column; gap: 6px; }
-.view-btn { font: 700 13px var(--body); letter-spacing: .04em; color: var(--paper); }
-.view-btn[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: #17130a; }
+.view-btn { font: 700 12px var(--body); color: var(--paper); }
+.view-btn:not([data-view='top']) { background: var(--gold); border-color: var(--gold); color: #17130a; }
 
 /* ---- seat view ---- */
 .layer > .scope { position: absolute; inset: 0; pointer-events: none; }

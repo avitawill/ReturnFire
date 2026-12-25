@@ -360,8 +360,8 @@ The driving, tower and music browser tests now run on low, since software render
 
 ## Seat view (POV)
 
-V, gamepad Y or the POV button (comma for player 2 on a shared keyboard) switches between the overhead
-camera and a view from inside the vehicle. It works in every mode, per player, and the choice is remembered.
+V, gamepad Y or the camera button (comma for player 2 on a shared keyboard) steps through the overhead
+camera, a chase camera (next section) and a view from inside the vehicle. It works in every mode, per player, and the choice is remembered.
 
 - **Steering is relative to the vehicle**: left and right turn it on the spot or while driving, up drives,
   down reverses at 55 % speed. `src/input/driver.ts` turns that into ordinary intents plus a `gear`, so the
@@ -375,3 +375,26 @@ camera and a view from inside the vehicle. It works in every mode, per player, a
   below the helicopter still counts as the target, and the crosshair drops to the bottom edge to show it.
 - The camera (`src/render/pov.ts`) rides on the vehicle model and swoops between the two views. With
   reduced motion it cuts instead, and does not lean or shake.
+
+## Chase camera
+
+The seat turned out to show too little of the battlefield, so there is a third camera behind and above the
+vehicle. It shares the seat view's steering, crosshair and targeting.
+
+- It swings round with a short lag, so turning feels like the vehicle turning and not the world.
+- With a fortress right behind the vehicle it rises and moves in to look over it. Low walls do not count.
+- Players who had the seat view on start with this camera instead.
+
+## Sound, second version
+
+The first effects were one filtered noise plus one oscillator each, and there were no engines at all.
+
+- **Effects are computed as samples** (`src/audio/dsp.ts`): a crack, a body, a sub-bass drop, a tail and debris
+  per effect, with several takes so repeats differ. It is plain arithmetic, so tests can check levels and loops.
+  Guns, shells and explosions also have public-domain recordings laid over them.
+- **Placement**: stereo direction follows the player's camera, distance muffles, and far sounds are mostly echo.
+- **Engines** run for the five nearest vehicles, with pitch following speed. They are kept well under the guns
+  because they never stop.
+- **Mix**: a compressor on the effects, a limiter at the end, and the music dips briefly under explosions.
+- **Music**: orchestra recordings for four of the five vehicles. The drone keeps a synthesised tune, now with
+  layered players, a hall and timpani instead of a bare square wave.

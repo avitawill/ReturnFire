@@ -1,9 +1,6 @@
-// Synthesised sound effects, the skull's laugh and fallback melodies.
-// Everything here is generated at runtime; there are no sample files.
+// Melodies for vehicles without a recording, and shared noise. (Effects are in dsp.ts.)
 
 import type { VehicleType } from '../sim/tuning';
-
-export type Sfx = 'dive' | 'gun' | 'shell' | 'rocket' | 'boom' | 'bigBoom' | 'splash' | 'mine' | 'clank' | 'crunch' | 'pickup' | 'dock' | 'alarm' | 'rumble';
 
 export function noiseBuffer(ac: BaseAudioContext, seconds = 1): AudioBuffer {
   const n = Math.floor(ac.sampleRate * seconds);
@@ -12,136 +9,6 @@ export function noiseBuffer(ac: BaseAudioContext, seconds = 1): AudioBuffer {
   for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
   return b;
 }
-
-function env(g: GainNode, t: number, peak: number, attack: number, decay: number) {
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(peak, t + attack);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-}
-
-/** Plays one effect into `out` at volume `vol` (0..1). */
-export function playSfx(ac: AudioContext, out: AudioNode, noise: AudioBuffer, k: Sfx, vol: number) {
-  const t = ac.currentTime + 0.005;
-  const g = ac.createGain();
-  g.connect(out);
-  const noiseSrc = (filterType: BiquadFilterType, f0: number, f1: number, dur: number, q = 1) => {
-    const s = ac.createBufferSource();
-    s.buffer = noise;
-    s.playbackRate.value = 0.8 + Math.random() * 0.4;
-    const f = ac.createBiquadFilter();
-    f.type = filterType;
-    f.Q.value = q;
-    f.frequency.setValueAtTime(f0, t);
-    f.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    s.connect(f);
-    f.connect(g);
-    s.start(t, Math.random() * 0.4);
-    s.stop(t + dur + 0.05);
-  };
-  const osc = (type: OscillatorType, f0: number, f1: number, dur: number) => {
-    const o = ac.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    o.connect(g);
-    o.start(t);
-    o.stop(t + dur + 0.02);
-  };
-  switch (k) {
-    case 'dive': {
-      // Rising propeller scream as the drone goes in.
-      env(g, t, 0.3 * vol, 0.05, 0.75);
-      osc('sawtooth', 380, 1500, 0.75);
-      noiseSrc('bandpass', 1200, 4000, 0.75, 2);
-      break;
-    }
-    case 'gun':
-      env(g, t, 0.18 * vol, 0.002, 0.07);
-      noiseSrc('bandpass', 2400, 900, 0.08, 1.2);
-      osc('square', 520, 210, 0.06);
-      break;
-    case 'shell':
-      env(g, t, 0.5 * vol, 0.004, 0.35);
-      noiseSrc('lowpass', 2200, 120, 0.38);
-      osc('sine', 110, 40, 0.3);
-      break;
-    case 'rocket':
-      env(g, t, 0.25 * vol, 0.03, 0.5);
-      noiseSrc('bandpass', 900, 3200, 0.5, 0.7);
-      osc('sawtooth', 300, 120, 0.25);
-      break;
-    case 'boom':
-    case 'bigBoom': {
-      const big = k === 'bigBoom';
-      env(g, t, (big ? 0.85 : 0.5) * vol, 0.005, big ? 1.4 : 0.55);
-      noiseSrc('lowpass', big ? 1400 : 1000, 60, big ? 1.4 : 0.55);
-      osc('sine', big ? 70 : 90, 28, big ? 0.9 : 0.4);
-      break;
-    }
-    case 'rumble':
-      env(g, t, 0.6 * vol, 0.15, 2.2);
-      noiseSrc('lowpass', 380, 50, 2.4, 0.5);
-      break;
-    case 'splash':
-      env(g, t, 0.35 * vol, 0.02, 0.9);
-      noiseSrc('bandpass', 1800, 300, 0.9, 0.6);
-      break;
-    case 'mine':
-      env(g, t, 0.2 * vol, 0.002, 0.12);
-      osc('triangle', 900, 600, 0.1);
-      break;
-    case 'clank':
-      env(g, t, 0.16 * vol, 0.002, 0.1);
-      osc('square', 1300, 700, 0.08);
-      noiseSrc('highpass', 3000, 2000, 0.06);
-      break;
-    case 'crunch':
-      env(g, t, 0.22 * vol, 0.005, 0.25);
-      noiseSrc('bandpass', 700, 250, 0.25, 0.9);
-      break;
-    case 'pickup':
-    case 'dock': {
-      g.gain.value = 0.14 * vol;
-      const notes = k === 'pickup' ? [523.25, 659.25, 783.99, 1046.5] : [392, 523.25];
-      notes.forEach((f, i) => {
-        const o = ac.createOscillator();
-        const og = ac.createGain();
-        o.type = 'triangle';
-        o.frequency.value = f;
-        env(og, t + i * 0.09, 1, 0.01, 0.25);
-        o.connect(og);
-        og.connect(g);
-        o.start(t + i * 0.09);
-        o.stop(t + i * 0.09 + 0.3);
-      });
-      break;
-    }
-    case 'alarm': {
-      g.gain.value = 0.12 * vol;
-      const o = ac.createOscillator();
-      o.type = 'sawtooth';
-      for (let i = 0; i < 4; i++) {
-        o.frequency.setValueAtTime(660, t + i * 0.3);
-        o.frequency.setValueAtTime(880, t + i * 0.3 + 0.15);
-      }
-      const og = ac.createGain();
-      env(og, t, 1, 0.02, 1.2);
-      const f = ac.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = 2200;
-      o.connect(f);
-      f.connect(og);
-      og.connect(g);
-      o.start(t);
-      o.stop(t + 1.25);
-      break;
-    }
-  }
-  // Disconnect when done so the graph does not grow.
-  setTimeout(() => g.disconnect(), 3000);
-}
-
-export { playLaugh } from './laugh';
 
 // ---------------------------------------------------------------- melodies
 
@@ -152,10 +19,15 @@ const NOTE: Record<string, number> = {};
 const BEE = 'E5 D#5 D5 C#5 C5 F5 E5 D#5 E5 D#5 D5 C#5 C5 C#5 D5 D#5 ';
 const BEE2 = 'A5 G#5 G5 F#5 F5 A#5 A5 G#5 A5 G#5 G5 F#5 F5 F#5 G5 G#5 ';
 
+type Section = 'brass' | 'strings' | 'low';
+
 interface Tune {
   /** Seconds per beat unit. */
   u: number;
-  w: OscillatorType;
+  /** Section playing each voice. */
+  play: Section[];
+  /** Drum under every note of the first voice. */
+  drum?: boolean;
   /** Add an octave-up voice. */
   oct?: boolean;
   /** Accelerate each loop (Mountain King) down to `min`. */
@@ -166,14 +38,15 @@ interface Tune {
 
 /** The prototype's arrangements of the four themes (public-domain compositions). */
 export const TUNES: Record<VehicleType, Tune> = {
-  heli: { u: 0.16, w: 'sawtooth', oct: true, voices: ['B3:1.5 F#3:.5 B3:1 D4:3 B3:3 D4:1.5 B3:.5 D4:1 F#4:3 D4:3 F#4:1.5 D4:.5 F#4:1 A4:3 A3:3 D4:1.5 A3:.5 D4:1 F#4:6 0:3'] },
-  launcher: { u: 0.22, acc: 0.92, min: 0.085, w: 'square', voices: ['B2 C#3 D3 E3 F#3 D3 F#3:2 F3 C#3 F3:2 E3 C3 E3:2 B2 C#3 D3 E3 F#3 D3 F#3 B3 A3 F#3 D3 F#3 A3:4'] },
-  jeep: { u: 0.075, w: 'sawtooth', voices: [(BEE + BEE + BEE2 + BEE2).trim()] },
-  tank: { u: 0.13, w: 'sawtooth', voices: ['G2 G2 G2 G2:3 G2:3 G2:1.5 G2:1.5 G2:3', 'G3:30 D4:30 C#4:30'] },
+  heli: { u: 0.16, play: ['brass'], oct: true, voices: ['B3:1.5 F#3:.5 B3:1 D4:3 B3:3 D4:1.5 B3:.5 D4:1 F#4:3 D4:3 F#4:1.5 D4:.5 F#4:1 A4:3 A3:3 D4:1.5 A3:.5 D4:1 F#4:6 0:3'] },
+  launcher: { u: 0.22, acc: 0.92, min: 0.085, play: ['low'], voices: ['B2 C#3 D3 E3 F#3 D3 F#3:2 F3 C#3 F3:2 E3 C3 E3:2 B2 C#3 D3 E3 F#3 D3 F#3 B3 A3 F#3 D3 F#3 A3:4'] },
+  jeep: { u: 0.075, play: ['strings'], voices: [(BEE + BEE + BEE2 + BEE2).trim()] },
+  tank: { u: 0.13, drum: true, play: ['low', 'brass'], voices: ['G2 G2 G2 G2:3 G2:3 G2:1.5 G2:1.5 G2:3', 'G3:30 D4:30 C#4:30'] },
   // Rossini, William Tell Overture: the finale gallop (public domain).
   fpv: {
     u: 0.11,
-    w: 'square',
+    play: ['brass', 'low'],
+    drum: true,
     voices: [
       'E4:.5 E4:.5 E4 E4:.5 E4:.5 E4 E4:.5 E4:.5 A4 B4 C#5 E4:.5 E4:.5 E4 E4:.5 A4:.5 C#5 B4 G#4 E4 ' +
         'E4:.5 E4:.5 E4 E4:.5 E4:.5 E4 E4:.5 E4:.5 A4 B4 C#5 A4:.5 C#5:.5 E5 D5 C#5 B4 A4:2',
@@ -187,6 +60,7 @@ export class SynthMusic {
   private ac: AudioContext;
   private out: AudioNode;
   private tune: Tune;
+  private hall: ConvolverNode;
   private u: number;
   private voices: { n: [number, number][]; i: number; at: number }[];
 
@@ -194,6 +68,12 @@ export class SynthMusic {
     this.ac = ac;
     this.out = out;
     this.tune = TUNES[type];
+    this.hall = ac.createConvolver();
+    this.hall.buffer = hall(ac);
+    const wet = ac.createGain();
+    wet.gain.value = 0.5;
+    this.hall.connect(wet);
+    wet.connect(out);
     this.u = this.tune.u;
     this.voices = this.tune.voices.map((s) => ({
       n: s.split(' ').map((x) => {
@@ -205,6 +85,11 @@ export class SynthMusic {
     }));
   }
 
+  stop() {
+    // Notes already scheduled ring out.
+    setTimeout(() => this.hall.disconnect(), 2500);
+  }
+
   /** Schedule notes up to 0.3 s ahead. Call every frame. */
   tick() {
     const now = this.ac.currentTime;
@@ -214,8 +99,10 @@ export class SynthMusic {
         const [f, len] = v.n[v.i];
         const d = len * this.u;
         if (f) {
-          this.tone(f, v.at, d, 0.06);
-          if (this.tune.oct) this.tone(f * 2, v.at, d, 0.025);
+          const how = this.tune.play[vi] ?? 'strings';
+          this.tone(f, v.at, d, how);
+          if (this.tune.oct) this.tone(f * 2, v.at, d, 'strings');
+          if (this.tune.drum && vi === 0) this.timpani(v.at, len >= 1 ? 0.16 : 0.09);
         }
         v.at += d;
         if (++v.i >= v.n.length) {
@@ -226,23 +113,82 @@ export class SynthMusic {
     });
   }
 
-  private tone(f: number, t: number, d: number, g: number) {
+  /** One note: three slightly detuned players, a filter that opens with the attack, late vibrato. */
+  private tone(f: number, t: number, d: number, how: Section) {
+    const ac = this.ac;
+    const s = SECTIONS[how];
+    const end = t + Math.max(0.05, d * s.hold);
+    const g = ac.createGain();
+    const fl = ac.createBiquadFilter();
+    fl.type = 'lowpass';
+    fl.Q.value = 0.6;
+    fl.frequency.setValueAtTime(f * 1.5, t);
+    fl.frequency.linearRampToValueAtTime(Math.min(7000, f * s.bright), t + s.attack * 1.6);
+    fl.frequency.setTargetAtTime(Math.min(5000, f * s.bright * 0.6), t + s.attack * 1.6, 0.12);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(s.gain, t + s.attack);
+    g.gain.setTargetAtTime(s.gain * 0.75, t + s.attack, 0.1);
+    g.gain.setTargetAtTime(0, end, 0.045);
+    fl.connect(g);
+    g.connect(this.out);
+    g.connect(this.hall);
+    const stop = end + 0.3;
+    for (const det of [-s.spread, 0, s.spread]) {
+      const o = ac.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      o.detune.value = det;
+      if (d > 0.5) {
+        const vib = ac.createOscillator();
+        const depth = ac.createGain();
+        vib.frequency.value = 5.2 + det * 0.03;
+        depth.gain.setValueAtTime(0, t);
+        depth.gain.linearRampToValueAtTime(9, t + 0.6);
+        vib.connect(depth);
+        depth.connect(o.detune);
+        vib.start(t);
+        vib.stop(stop);
+      }
+      o.connect(fl);
+      o.start(t);
+      o.stop(stop);
+    }
+  }
+
+  private timpani(t: number, vol: number) {
     const ac = this.ac;
     const o = ac.createOscillator();
-    const gn = ac.createGain();
-    const fl = ac.createBiquadFilter();
-    o.type = this.tune.w;
-    o.frequency.value = f;
-    fl.type = 'lowpass';
-    fl.frequency.value = Math.min(4200, f * 5);
-    o.connect(fl);
-    fl.connect(gn);
-    gn.connect(this.out);
-    gn.gain.setValueAtTime(0.0001, t);
-    gn.gain.exponentialRampToValueAtTime(g, t + 0.015);
-    gn.gain.setValueAtTime(g, t + Math.max(0.02, d * 0.7));
-    gn.gain.exponentialRampToValueAtTime(0.0001, t + d * 0.98);
+    const g = ac.createGain();
+    o.frequency.setValueAtTime(118, t);
+    o.frequency.exponentialRampToValueAtTime(82, t + 0.06);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.4);
+    o.connect(g);
+    g.connect(this.out);
+    g.connect(this.hall);
     o.start(t);
-    o.stop(t + d);
+    o.stop(t + 0.42);
   }
+}
+
+const SECTIONS: Record<Section, { gain: number; attack: number; hold: number; bright: number; spread: number }> = {
+  brass: { gain: 0.06, attack: 0.03, hold: 0.82, bright: 7, spread: 5 },
+  strings: { gain: 0.045, attack: 0.02, hold: 0.9, bright: 5, spread: 11 },
+  low: { gain: 0.075, attack: 0.018, hold: 0.6, bright: 9, spread: 8 },
+};
+
+/** A concert hall's tail. */
+function hall(ac: BaseAudioContext): AudioBuffer {
+  const n = Math.floor(ac.sampleRate * 1.8);
+  const b = ac.createBuffer(2, n, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      lp += ((Math.random() * 2 - 1) * Math.exp(-5.5 * u) - lp) * (0.45 - 0.3 * u);
+      d[i] = lp;
+    }
+  }
+  return b;
 }
